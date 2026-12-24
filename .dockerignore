@@ -1,0 +1,16 @@
+node_modules
+dist
+.astro
+.git
+.github
+.qa
+.env
+.env.*
+*.log
+README.md
+
+release-plan.json
+image-plan.json
+image.json
+RELEASING.md
+DEPLOYMENT.md

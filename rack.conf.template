@@ -1,0 +1,29 @@
+# Live rack feed for /olympus/. The container start-up script fills in the
+# upper-case names and writes the result to /tmp/rack.conf.
+#
+# The browser only ever talks to this website. This proxy asks Iris inside the
+# cluster, for one fixed address, and passes nothing on from the visitor.
+location = /api/rack.json {
+    limit_except GET { deny all; }
+
+    # Looked up per request, so the site still starts when Iris is not there.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+    set $rack_feed "${RACK_UPSTREAM}/rack";
+    proxy_pass $rack_feed;
+
+    proxy_pass_request_headers off;
+    proxy_pass_request_body off;
+    proxy_set_header Content-Length "";
+    proxy_hide_header Cache-Control;
+    proxy_hide_header Set-Cookie;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 5s;
+
+    # However many people are looking, Iris is asked about once every 15 seconds.
+    proxy_cache rack;
+    proxy_cache_key rack;
+    proxy_ignore_headers Cache-Control Expires Set-Cookie Vary;
+    proxy_cache_valid 200 15s;
+    proxy_cache_lock on;
+    proxy_cache_use_stale error timeout updating http_500 http_502 http_503 http_504;
+}

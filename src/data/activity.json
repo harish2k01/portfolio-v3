@@ -1,0 +1,57 @@
+{
+  "schema": 1,
+  "repos": {
+    "grafana-dashboards": {
+      "month": "2026-12"
+    },
+    "harish2k01": {
+      "month": "2026-04"
+    },
+    "helm-charts": {
+      "month": "2026-12"
+    },
+    "homelab-ops": {
+      "month": "2026-12"
+    },
+    "Hospital-Management-System-Flask": {
+      "month": "2022-06"
+    },
+    "iris": {
+      "month": "2026-12"
+    },
+    "k8s-debug-pod": {
+      "month": "2026-05"
+    },
+    "papervault": {
+      "month": "2026-12"
+    },
+    "Portfolio": {
+      "month": "2026-12"
+    },
+    "portfolio-next": {
+      "month": "2026-12"
+    },
+    "portfolio-tracker": {
+      "month": "2026-12"
+    },
+    "railwatch": {
+      "month": "2026-12"
+    },
+    "railwatch-app": {
+      "month": "2026-12"
+    },
+    "Smart-Switch": {
+      "month": "2022-06"
+    },
+    "talos-studio": {
+      "month": "2026-10"
+    },
+    "tech-bytes-playground": {
+      "month": "2026-12"
+    },
+    "Tic-Tac-Toe": {
+      "month": "2021-03"
+    }
+  },
+  "tagged": []
+}

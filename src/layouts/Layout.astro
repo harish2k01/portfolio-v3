@@ -1,0 +1,295 @@
+---
+import "@fontsource-variable/bricolage-grotesque";
+import "@fontsource-variable/manrope";
+import "@fontsource-variable/jetbrains-mono";
+import "../styles/global.css";
+import Icon from "../components/Icon.astro";
+import TimeMachine from "../components/TimeMachine.astro";
+import TimeJump from "../components/TimeJump.astro";
+import { profile } from "../data/profile";
+interface Props {
+  title?: string;
+  description?: string;
+  noindex?: boolean;
+  /** Dark page. Reserved for Olympus. */
+  night?: boolean;
+  header?: string;
+}
+const {
+  title = "Harish Thangadurai — Site Reliability Engineer",
+  description = "Site Reliability Engineer at NielsenIQ. Azure, Kubernetes, GitOps, observability, and lessons from a hands-on homelab.",
+  noindex = false,
+  night = false,
+  header,
+} = Astro.props;
+const canonical = new URL(Astro.url.pathname, Astro.site);
+const onHome = Astro.url.pathname === "/";
+// Social share card, rendered by `npm run asset:og`.
+const ogImage = new URL("/og.png", Astro.site);
+const ogImageAlt =
+  "Harish Thangadurai, Site Reliability Engineer: I make systems make sense.";
+const nav = [
+  ["Projects", "/#work"],
+  ["Blogs", "/#writing"],
+  ["About", "/#about"],
+  ["Experience", "/#journey"],
+  ["Contact", "/#contact"],
+];
+---
+
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta
+      name="google-site-verification"
+      content="D19jIjitMUhgk-kI2HhZRawkQaMOOBXDXky7iy7jcRU"
+    />
+    <meta charset="UTF-8" /><meta
+      name="viewport"
+      content="width=device-width, initial-scale=1"
+    />
+    <title>{title}</title><meta name="description" content={description} /><meta
+      name="theme-color"
+      content={night ? "#141833" : "#cdbcf7"}
+    />
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml" /><link
+      rel="canonical"
+      href={canonical}
+    />
+    <meta property="og:type" content="website" /><meta
+      property="og:title"
+      content={title}
+    /><meta property="og:description" content={description} /><meta
+      property="og:url"
+      content={canonical}
+    />
+    <meta property="og:site_name" content="Harish Thangadurai" />
+    <meta property="og:image" content={ogImage} />
+    <meta property="og:image:type" content="image/png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content={ogImageAlt} />
+    <meta name="twitter:card" content="summary_large_image" /><meta
+      name="twitter:title"
+      content={title}
+    /><meta name="twitter:description" content={description} />
+    <meta name="twitter:image" content={ogImage} />
+    <meta name="twitter:image:alt" content={ogImageAlt} />
+    {noindex && <meta name="robots" content="noindex" />}
+    <script
+      is:inline
+      defer
+      src="https://umami.harish2k01.xyz/script.js"
+      data-website-id="674d53a6-4ee7-4806-add2-b53dd17d2f6c"
+      data-domains="harish2k01.xyz"></script>
+  </head>
+  <body class:list={{ night }}>
+    <a class="skip-link" href="#main">Skip to content</a>
+    <header class="site-header" style={header && `--header: ${header}`}>
+      <div class="container header-inner">
+        <a href="/" class="brand" aria-label="Harish, home">harish</a>
+        <nav aria-label="Main navigation" id="navigation" class="navigation">
+          <a
+            href="/olympus/"
+            aria-current={Astro.url.pathname === "/olympus/"
+              ? "page"
+              : undefined}>Olympus</a
+          >
+          {
+            nav.map(([label, href]) => (
+              <a
+                href={onHome ? href.slice(1) : href}
+                data-section={href.slice(2)}
+              >
+                {label}
+              </a>
+            ))
+          }
+        </nav>
+        <button
+          class="menu-button"
+          type="button"
+          aria-label="Open navigation"
+          aria-expanded="false"
+          aria-controls="navigation"><Icon name="menu" /></button
+        >
+      </div>
+    </header>
+    <main id="main"><slot /></main>
+    <footer class="container site-footer">
+      <a href="/" class="brand">harish</a>
+      <div>
+        <a
+          target="_blank"
+          rel="noopener noreferrer"
+          href={profile.github}
+          aria-label="Harish on GitHub"><Icon name="github" size={21} /></a
+        ><a
+          target="_blank"
+          rel="noopener noreferrer"
+          href={profile.linkedin}
+          aria-label="Harish on LinkedIn"><Icon name="linkedin" size={21} /></a
+        ><a href={`mailto:${profile.email}`} aria-label="Email Harish"
+          ><Icon name="mail" size={21} /></a
+        ><a href="#main" aria-label="Back to top">↑</a>
+      </div>
+    </footer>
+    {onHome && <TimeMachine />}
+    <TimeJump />
+    <script>
+      const toggle = document.querySelector<HTMLButtonElement>(".menu-button");
+      const nav = document.querySelector<HTMLElement>("#navigation");
+      function closeMenu() {
+        toggle?.setAttribute("aria-expanded", "false");
+        toggle?.setAttribute("aria-label", "Open navigation");
+        nav?.classList.remove("is-open");
+      }
+      toggle?.addEventListener("click", () => {
+        const open = toggle.getAttribute("aria-expanded") !== "true";
+        toggle.setAttribute("aria-expanded", String(open));
+        toggle.setAttribute(
+          "aria-label",
+          open ? "Close navigation" : "Open navigation",
+        );
+        nav?.classList.toggle("is-open", open);
+      });
+      nav
+        ?.querySelectorAll("a")
+        .forEach((a) => a.addEventListener("click", closeMenu));
+      document.addEventListener("keydown", (e) => {
+        if (
+          e.key === "Escape" &&
+          toggle?.getAttribute("aria-expanded") === "true"
+        ) {
+          closeMenu();
+          toggle.focus();
+        }
+      });
+      matchMedia("(min-width: 901px)").addEventListener("change", closeMenu);
+      document
+        .querySelectorAll<HTMLButtonElement>("[data-copy-email]")
+        .forEach((button) =>
+          button.addEventListener("click", async () => {
+            const status = document.getElementById("copy-status");
+            try {
+              await navigator.clipboard.writeText(
+                button.dataset.copyEmail || "",
+              );
+              if (status) status.textContent = "Email address copied.";
+            } catch {
+              if (status)
+                status.textContent = "Select the email address to copy it.";
+            }
+          }),
+        );
+      const sections = document.querySelectorAll<HTMLElement>("section[id]");
+      function markCurrent(id: string) {
+        document
+          .querySelectorAll<HTMLAnchorElement>("[data-section]")
+          .forEach((a) => {
+            if (a.dataset.section === id)
+              a.setAttribute("aria-current", "location");
+            else a.removeAttribute("aria-current");
+          });
+      }
+      let bandSection = "";
+      // The last section is too short to reach the reading band, so the
+      // bottom of the page counts as being in it.
+      function atPageEnd() {
+        return (
+          innerHeight + scrollY >= document.documentElement.scrollHeight - 4
+        );
+      }
+      function refreshCurrent() {
+        const last = sections[sections.length - 1];
+        if (last && atPageEnd()) markCurrent(last.id);
+        else if (bandSection) markCurrent(bandSection);
+      }
+      const observer = new IntersectionObserver(
+        (entries) => {
+          for (const entry of entries)
+            if (entry.isIntersecting) bandSection = entry.target.id;
+          refreshCurrent();
+        },
+        { rootMargin: "-15% 0px -65% 0px" },
+      );
+      sections.forEach((section) => observer.observe(section));
+      addEventListener("scroll", refreshCurrent, { passive: true });
+      // Each independently visible block reveals once, inside the viewport.
+      // The pending attribute is only added when animation support is available.
+      const motion = matchMedia("(prefers-reduced-motion: reduce)");
+      const animations = new Map<Element, Animation>();
+      const pending = new Set<HTMLElement>();
+      function show(element: HTMLElement, animate = false, delay = 0) {
+        reveals.unobserve(element);
+        pending.delete(element);
+        element.removeAttribute("data-reveal");
+        if (
+          !animate ||
+          motion.matches ||
+          element.contains(document.activeElement)
+        ) {
+          animations.get(element)?.cancel();
+          animations.delete(element);
+          return;
+        }
+        const animation = element.animate(
+          [
+            { opacity: 0, transform: "translateY(12px)" },
+            { opacity: 1, transform: "translateY(0)" },
+          ],
+          {
+            duration: 450,
+            delay,
+            easing: "cubic-bezier(.22,1,.36,1)",
+            fill: "backwards",
+          },
+        );
+        animations.set(element, animation);
+        animation.onfinish = () => animations.delete(element);
+      }
+      const reveals = new IntersectionObserver(
+        (entries) => {
+          // Start as a block's top edge enters, so tall cards on phones are
+          // never left blank while the visitor is already reading them.
+          let index = 0;
+          for (const entry of entries) {
+            if (!entry.isIntersecting) continue;
+            show(
+              entry.target as HTMLElement,
+              true,
+              Math.min(index++ * 60, 120),
+            );
+          }
+        },
+        {
+          threshold: 0,
+          rootMargin: "-80px 0px -32px 0px",
+        },
+      );
+      if (!motion.matches && typeof Element.prototype.animate === "function")
+        document
+          .querySelectorAll<HTMLElement>("[data-rise]")
+          .forEach((element) => {
+            pending.add(element);
+            element.dataset.reveal = "pending";
+            reveals.observe(element);
+          });
+      // Keyboard navigation must never land on transparent content.
+      document.addEventListener("focusin", (event) => {
+        const target = event.target;
+        if (!(target instanceof Node)) return;
+        for (const element of new Set([...pending, ...animations.keys()]))
+          if (element.contains(target)) show(element as HTMLElement);
+      });
+      motion.addEventListener("change", () => {
+        if (motion.matches) {
+          pending.forEach((element) => show(element));
+          reveals.disconnect();
+          animations.forEach((animation) => animation.cancel());
+          animations.clear();
+        }
+      });
+    </script>
+  </body>
+</html>

@@ -1,0 +1,257 @@
+---
+import { Image } from "astro:assets";
+import { destinations } from "../data/destinations";
+---
+
+<section id="time" class="time" aria-labelledby="time-heading">
+  <div class="container cockpit">
+    <div class="band-head">
+      <h2 id="time-heading">The road keeps going</h2>
+      <p class="lead">
+        This portfolio has a past. Pick a year, then push the throttle to 88.
+      </p>
+    </div>
+    <fieldset>
+      <legend class="visually-hidden">Destination</legend>
+      {
+        destinations.map((place, i) => (
+          <label class="place">
+            <input
+              type="radio"
+              name="destination"
+              value={place.id}
+              data-href={place.href}
+              data-year={place.year}
+              checked={i === 0}
+            />
+            <span class="place-view">
+              {place.preview ? (
+                <Image
+                  src={place.preview}
+                  alt=""
+                  width={520}
+                  height={347}
+                  format="webp"
+                  loading="lazy"
+                />
+              ) : (
+                <span class="neon" aria-hidden="true">
+                  1985
+                </span>
+              )}
+            </span>
+            <span class="place-year">{place.year}</span>
+            <span class="place-title">{place.title}</span>
+            <span class="place-text">{place.text}</span>
+          </label>
+        ))
+      }
+    </fieldset>
+    <div class="dash">
+      <p class="speed" aria-hidden="true"><output data-speed>0</output> mph</p>
+      <label class="throttle">
+        <span class="visually-hidden">Throttle, in miles per hour</span>
+        <input type="range" min="0" max="88" value="0" data-throttle />
+      </label>
+      <button type="button" class="button button-bright" data-time-jump
+        >Hit 88 mph</button
+      >
+    </div>
+  </div>
+</section>
+
+<script>
+  const throttle = document.querySelector<HTMLInputElement>("[data-throttle]");
+  const speed = document.querySelector<HTMLOutputElement>("[data-speed]");
+  if (throttle && speed) {
+    const show = () => {
+      speed.textContent = throttle.value;
+      throttle.style.setProperty(
+        "--p",
+        `${(Number(throttle.value) / 88) * 100}%`,
+      );
+    };
+    const settle = () => {
+      if (document.documentElement.hasAttribute("data-jumping")) return;
+      const value = Number(throttle.value);
+      if (value <= 0) return;
+      throttle.value = String(Math.max(0, value - 4));
+      show();
+      requestAnimationFrame(settle);
+    };
+    throttle.addEventListener("input", () => {
+      show();
+      if (Number(throttle.value) >= 88)
+        document.dispatchEvent(new CustomEvent("time-jump"));
+    });
+    // Let go early and the car slows down again.
+    throttle.addEventListener("change", settle);
+    document.addEventListener("time-jump-end", () => {
+      throttle.value = "0";
+      show();
+    });
+  }
+</script>
+
+<style>
+  .time {
+    background: var(--night);
+    color: var(--night-text);
+  }
+  .cockpit {
+    padding-block: clamp(56px, 8vw, 110px) clamp(76px, 10vw, 148px);
+  }
+  fieldset {
+    display: grid;
+    grid-template-columns: repeat(3, 1fr);
+    gap: clamp(14px, 2vw, 28px);
+    margin: 0;
+    padding: 0;
+    border: 0;
+  }
+  .place {
+    position: relative;
+    display: grid;
+    align-content: start;
+    padding: 12px 12px 22px;
+    border-radius: var(--radius);
+    background: var(--night-2);
+    cursor: pointer;
+    transition:
+      background-color 0.2s,
+      color 0.2s,
+      transform 0.3s var(--ease);
+  }
+  .place:hover {
+    transform: translateY(-5px);
+  }
+  .place:has(:checked) {
+    background: #ffd34f;
+    color: #231a3a;
+  }
+  .place:has(:focus-visible) {
+    outline: 3px solid #fff;
+    outline-offset: 4px;
+  }
+  .place input {
+    position: absolute;
+    opacity: 0;
+  }
+  .place-view {
+    aspect-ratio: 3 / 2;
+    overflow: hidden;
+    border-radius: 12px;
+  }
+  .place-view :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    object-position: top;
+  }
+  .neon {
+    display: grid;
+    place-items: center;
+    height: 100%;
+    background:
+      repeating-linear-gradient(90deg, #ff2fa855 0 2px, #0000 2px 34px),
+      linear-gradient(#22075e 45%, #ff2fa8);
+    color: #ffef3e;
+    font: 800 clamp(2rem, 6vw, 5rem) var(--mono);
+    text-shadow: 4px 4px 0 #ff2fa8;
+  }
+  .place-year {
+    margin: 18px 10px 0;
+    font: 800 clamp(2rem, 4vw, 3.4rem) / 1 var(--display);
+    letter-spacing: -0.04em;
+  }
+  .place-title {
+    margin: 8px 10px 0;
+    font-weight: 750;
+  }
+  .place-text {
+    margin: 2px 10px 0;
+    font-size: 0.95rem;
+    line-height: 1.45;
+  }
+  .dash {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr) auto;
+    align-items: center;
+    gap: clamp(18px, 3vw, 44px);
+    margin-top: clamp(28px, 4vw, 52px);
+  }
+  .speed {
+    display: flex;
+    align-items: baseline;
+    gap: 10px;
+    font-weight: 700;
+  }
+  output {
+    min-width: 2ch;
+    color: #ff7a5c;
+    font: 800 clamp(4rem, 9vw, 7.5rem) / 0.9 var(--display);
+    font-variant-numeric: tabular-nums;
+    text-align: right;
+  }
+  .throttle input {
+    --p: 0%;
+    width: 100%;
+    height: 64px;
+    margin: 0;
+    background: none;
+    appearance: none;
+    cursor: grab;
+  }
+  .throttle input::-webkit-slider-runnable-track {
+    height: 22px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #ffd34f, #ff7a5c) 0 / var(--p) 100%
+      no-repeat var(--night-2);
+  }
+  .throttle input::-moz-range-track {
+    height: 22px;
+    border-radius: 99px;
+    background: linear-gradient(90deg, #ffd34f, #ff7a5c) 0 / var(--p) 100%
+      no-repeat var(--night-2);
+  }
+  .throttle input::-webkit-slider-thumb {
+    width: 42px;
+    height: 62px;
+    margin-top: -20px;
+    border: 0;
+    border-radius: 13px;
+    background: linear-gradient(90deg, #0000 46%, #231a3a 46% 54%, #0000 54%)
+      #fff;
+    appearance: none;
+  }
+  .throttle input::-moz-range-thumb {
+    width: 42px;
+    height: 62px;
+    border: 0;
+    border-radius: 13px;
+    background: linear-gradient(90deg, #0000 46%, #231a3a 46% 54%, #0000 54%)
+      #fff;
+  }
+  @media (max-width: 700px) {
+    fieldset {
+      grid-template-columns: 1fr;
+    }
+    .place {
+      grid-template-columns: 118px 1fr;
+      column-gap: 6px;
+      padding: 12px;
+    }
+    .place-view {
+      grid-row: 1 / 5;
+    }
+    .place-year {
+      margin-top: 2px;
+    }
+    .neon {
+      font-size: 1.9rem;
+    }
+    .dash {
+      grid-template-columns: 1fr;
+    }
+  }
+</style>

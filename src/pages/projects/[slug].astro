@@ -1,0 +1,94 @@
+---
+import Layout from "../../layouts/Layout.astro";
+import Icon from "../../components/Icon.astro";
+import ProjectArt from "../../components/ProjectArt.astro";
+import { projects, lastChanged } from "../../data/projects";
+export function getStaticPaths() {
+  return projects.map((project, index) => ({
+    params: { slug: project.slug },
+    props: { project, index },
+  }));
+}
+const { project, index } = Astro.props;
+const colours = ["coral", "lime", "sky", "yellow"];
+const after = (index + 1) % projects.length;
+const next = projects[after];
+const changed = lastChanged(project.repo);
+---
+
+<Layout
+  title={`${project.name} — Harish Thangadurai`}
+  description={project.description}
+  header={`var(--${colours[index]})`}
+>
+  <article>
+    <header style={`background: var(--${colours[index]})`}>
+      <div class="container page-head">
+        <a class="text-link back" href="/#work">All featured projects</a>
+        <h1>{project.headline}</h1>
+        <p class="lead">{project.description}</p>
+        <ul class="tag-list">
+          {project.tags.map((tag) => <li>{tag}</li>)}
+        </ul>
+        <a
+          class="button"
+          target="_blank"
+          rel="noopener noreferrer"
+          href={project.repo}
+          ><Icon name="github" size={19} /> Open the repository</a
+        >
+        {changed && <p>Last changed {changed}.</p>}
+        <ProjectArt type={project.slug} />
+      </div>
+    </header>
+    <div class="container story">
+      <section>
+        <h2>The problem</h2>
+        <p>{project.problem}</p>
+      </section>
+      <section>
+        <h2>How it fits together</h2>
+        <ol class="approach">
+          {
+            project.approach.map((point) => (
+              <li>
+                <span>{point}</span>
+              </li>
+            ))
+          }
+        </ol>
+      </section>
+      <section>
+        <h2>Why I keep building it</h2>
+        <p>{project.takeaway}</p>
+      </section>
+      {
+        project.slug === "homelab-ops" && (
+          <a class="button" href="/olympus/" style="justify-self: start">
+            See the machines live
+          </a>
+        )
+      }
+    </div>
+    <div class="next-project" style={`--next: var(--${colours[after]})`}>
+      <div class="container">
+        <a href={`/projects/${next.slug}/`}
+          ><span>Next project <strong>{next.name}</strong></span><Icon
+            name="arrow"
+            size={54}
+          /></a
+        >
+      </div>
+    </div>
+  </article>
+</Layout>
+
+<style>
+  .back {
+    justify-self: start;
+  }
+  .page-head :global(.art) {
+    max-width: 720px;
+    margin-top: 14px;
+  }
+</style>
