@@ -7,10 +7,31 @@
   --line-strong: #b9bec2;
   --red: #b3122f;
   --good: #1f9d55;
+  --panel: #e8eaeb;
+  --panel-strong: #dfe2e4;
+  --raised: #fff;
+  --on-ink: #fff;
+  --card: #17181a;
   --warn: #c77700;
   --sans: "Geist Variable", system-ui, sans-serif;
   --mono: "Geist Mono Variable", ui-monospace, monospace;
   --gutter: clamp(20px, 4vw, 48px);
+}
+[data-theme="night"] {
+  color-scheme: dark;
+  --ink: #efece6;
+  --soft: #a5a6a8;
+  --paper: #0e0f11;
+  --line: #26282b;
+  --line-strong: #45484d;
+  --red: #ff5f73;
+  --good: #4cc77f;
+  --warn: #f0a63a;
+  --panel: #17191c;
+  --panel-strong: #1e2024;
+  --raised: #1b1d20;
+  --on-ink: #121315;
+  --card: #1b1d20;
 }
 * {
   box-sizing: border-box;
@@ -82,7 +103,7 @@ button {
 }
 ::selection {
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
 }
 [hidden] {
   display: none !important;
@@ -130,7 +151,7 @@ button {
   padding: 10px 16px;
   border-radius: 8px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   transform: translateY(-200%);
 }
 .skip-link:focus {
@@ -146,11 +167,11 @@ button {
   border: 1px solid var(--ink);
   border-radius: 8px;
   background: var(--ink);
-  color: #fff;
+  color: var(--on-ink);
   font-weight: 500;
 }
 .button:hover {
-  background: #35383c;
+  background: color-mix(in srgb, var(--ink) 84%, var(--paper));
 }
 .button:disabled {
   opacity: 0.4;
@@ -163,7 +184,7 @@ button {
 }
 .button-quiet:hover:not(:disabled) {
   border-color: var(--ink);
-  background: #fff;
+  background: var(--raised);
 }
 .text-link {
   display: inline-flex;
@@ -230,6 +251,35 @@ button {
 .navigation a[aria-current] {
   box-shadow: inset 0 -1.5px var(--ink);
 }
+.header-inner .navigation {
+  margin-left: auto;
+}
+.header-tools {
+  margin-left: clamp(10px, 1.6vw, 22px);
+  display: flex;
+  align-items: center;
+}
+.night-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  margin-right: -11px;
+  padding: 0;
+  border: 0;
+  border-radius: 8px;
+  background: none;
+}
+.night-button:hover {
+  background: var(--raised);
+}
+.night-button .sun,
+[data-theme="night"] .night-button .moon {
+  display: none;
+}
+[data-theme="night"] .night-button .sun {
+  display: block;
+}
 .menu-button {
   display: none;
   width: 44px;
@@ -258,7 +308,7 @@ button {
   border-radius: 8px;
 }
 .site-footer div a:hover {
-  background: #fff;
+  background: var(--raised);
 }
 .not-found {
   display: grid;
@@ -269,6 +319,9 @@ button {
 @media (max-width: 900px) {
   .menu-button {
     display: block;
+  }
+  .night-button {
+    margin-right: 4px;
   }
   .navigation {
     position: absolute;

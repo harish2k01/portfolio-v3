@@ -688,7 +688,7 @@ import RackStage from "../components/RackStage.astro";
     margin: 24px 0;
     padding: 4px;
     border-radius: 10px;
-    background: #e4e6e8;
+    background: var(--panel);
   }
   .modes button {
     min-height: 44px;
@@ -698,7 +698,9 @@ import RackStage from "../components/RackStage.astro";
     font-weight: 500;
   }
   .modes [aria-pressed="true"] {
-    background: #fff;
+    background: var(--raised);
+    outline: 1px solid var(--line);
+    outline-offset: -1px;
     box-shadow: 0 1px 3px rgb(20 24 30 / 0.14);
   }
   .soft {
@@ -725,7 +727,7 @@ import RackStage from "../components/RackStage.astro";
     border-bottom: 1px solid var(--line);
   }
   .roster :global(button:hover) {
-    background: #fff;
+    background: var(--raised);
   }
   .roster :global(b) {
     font-weight: 600;
@@ -774,7 +776,7 @@ import RackStage from "../components/RackStage.astro";
     margin-top: 8px;
     overflow: hidden;
     border-radius: 4px;
-    background: #dcdfe1;
+    background: var(--line);
   }
   .side :global(.track i) {
     display: block;
@@ -805,7 +807,7 @@ import RackStage from "../components/RackStage.astro";
     margin-top: 24px;
     padding: 20px;
     border-radius: 16px;
-    background: var(--ink);
+    background: var(--card);
     color: #fff;
   }
   .glance > div {
@@ -886,7 +888,7 @@ import RackStage from "../components/RackStage.astro";
     padding: 8px 14px;
     border: 1px solid var(--line-strong);
     border-radius: 8px;
-    background: #fff;
+    background: var(--raised);
     line-height: 1.35;
     text-align: left;
   }

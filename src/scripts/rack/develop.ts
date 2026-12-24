@@ -1,6 +1,7 @@
-// Develops the picture like a photograph. While something moves, each frame is
-// drawn once. As soon as it is still, frames lit from many directions are
-// averaged, which gives true soft shadows, dark corners and smooth edges.
+// Develops the picture like a photograph. While something moves, a plain "live"
+// picture is shown. Once it is still, frames lit from many directions are
+// averaged out of sight, and the finished picture is faded in. Lights and fans
+// never go through the average: they are drawn fresh on top of every frame.
 import {
   HalfFloatType,
   Mesh,
@@ -17,65 +18,81 @@ import {
 const vertexShader =
   "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
 
+const quadShader = (
+  uniforms: Record<string, unknown>,
+  fragmentShader: string,
+) =>
+  new ShaderMaterial({
+    vertexShader,
+    depthTest: false,
+    depthWrite: false,
+    blending: NoBlending,
+    uniforms: Object.fromEntries(
+      Object.entries(uniforms).map(([k, value]) => [k, { value }]),
+    ),
+    fragmentShader,
+  });
+
 export function createDeveloper(renderer: WebGLRenderer) {
   const target = (samples: number) =>
     new WebGLRenderTarget(1, 1, { type: HalfFloatType, samples });
-  const frame = target(4);
+  const frame = target(4),
+    live = target(0);
   let kept = target(0),
     next = target(0);
-  const mix = new ShaderMaterial({
-    vertexShader,
-    depthTest: false,
-    depthWrite: false,
-    blending: NoBlending,
-    uniforms: {
-      a: { value: null as Texture | null },
-      b: { value: null as Texture | null },
-      share: { value: 1 },
-    },
-    // The clamp keeps one bright glint from leaving a speck in the average.
-    fragmentShader:
-      "varying vec2 vUv; uniform sampler2D a; uniform sampler2D b; uniform float share; void main() { gl_FragColor = mix(texture2D(a, vUv), min(texture2D(b, vUv), vec4(3.0)), share); }",
-  });
-  const show = new ShaderMaterial({
-    vertexShader,
-    depthTest: false,
-    depthWrite: false,
-    blending: NoBlending,
-    uniforms: { a: { value: null as Texture | null } },
-    fragmentShader: `varying vec2 vUv; uniform sampler2D a;
+  // The clamp keeps one bright glint from leaving a speck in the average.
+  const mix = quadShader(
+    { a: null as Texture | null, b: null as Texture | null, share: 1 },
+    "varying vec2 vUv; uniform sampler2D a; uniform sampler2D b; uniform float share; void main() { gl_FragColor = mix(texture2D(a, vUv), min(texture2D(b, vUv), vec4(3.0)), share); }",
+  );
+  const show = quadShader(
+    { live: null, done: null, over: null, ready: 0 },
+    `varying vec2 vUv; uniform sampler2D live; uniform sampler2D done; uniform sampler2D over; uniform float ready;
       float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5; }
       void main() {
-        vec4 c = texture2D(a, vUv);
+        vec4 o = texture2D(over, vUv);
+        vec4 c = o + mix(texture2D(live, vUv), texture2D(done, vUv), ready) * (1.0 - o.a);
         gl_FragColor = vec4(c.a > 0.0 ? c.rgb / c.a : vec3(0.0), c.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
         gl_FragColor.rgb = (gl_FragColor.rgb + noise(gl_FragCoord.xy) / 255.0) * gl_FragColor.a;
       }`,
-  });
+  );
   const quad = new Mesh(new PlaneGeometry(2, 2), mix),
     scene = new Scene(),
     camera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
   quad.frustumCulled = false;
   scene.add(quad);
+  const draw = (material: ShaderMaterial, to: WebGLRenderTarget | null) => {
+    quad.material = material;
+    renderer.setRenderTarget(to);
+    renderer.render(scene, camera);
+  };
+  const blend = (to: WebGLRenderTarget, share: number) => {
+    mix.uniforms.a.value = kept.texture;
+    mix.uniforms.b.value = frame.texture;
+    mix.uniforms.share.value = share;
+    draw(mix, to);
+  };
   return {
     frame,
     resize(w: number, h: number) {
-      [frame, kept, next].forEach((t) => t.setSize(w, h));
+      [frame, live, kept, next].forEach((t) => t.setSize(w, h));
     },
-    /** Blends the frame into the picture and puts the result on screen. */
-    present(share: number) {
-      mix.uniforms.a.value = kept.texture;
-      mix.uniforms.b.value = frame.texture;
-      mix.uniforms.share.value = share;
-      quad.material = mix;
-      renderer.setRenderTarget(next);
-      renderer.render(scene, camera);
+    /** Keeps the frame as the live picture. */
+    keep: () => blend(live, 1),
+    /** Adds the frame to the average. */
+    add(share: number) {
+      blend(next, share);
       [kept, next] = [next, kept];
-      show.uniforms.a.value = kept.texture;
-      quad.material = show;
-      renderer.setRenderTarget(null);
-      renderer.render(scene, camera);
+    },
+    /** Puts it on screen: live to finished by `ready`, the frame on top. */
+    present(ready: number) {
+      show.uniforms.live.value = live.texture;
+      show.uniforms.done.value = kept.texture;
+      show.uniforms.over.value = frame.texture;
+      show.uniforms.ready.value = ready;
+      draw(show, null);
     },
   };
 }

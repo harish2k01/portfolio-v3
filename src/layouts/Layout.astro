@@ -69,6 +69,16 @@ const nav = [
     /><meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
     <meta name="twitter:image:alt" content={ogImageAlt} />
+    <script is:inline>
+      // Before the first paint, so night never starts with a white flash.
+      try {
+        if (localStorage.getItem("theme") === "night") {
+          document.documentElement.dataset.theme = "night";
+          document.querySelector('meta[name="theme-color"]').content =
+            "#0e0f11";
+        }
+      } catch {}
+    </script>
     {noindex && <meta name="robots" content="noindex" />}
     <script
       is:inline
@@ -99,13 +109,25 @@ const nav = [
             ))
           }
         </nav>
-        <button
-          class="menu-button"
-          type="button"
-          aria-label="Open navigation"
-          aria-expanded="false"
-          aria-controls="navigation"><Icon name="menu" /></button
-        >
+        <div class="header-tools">
+          <button
+            class="night-button"
+            type="button"
+            aria-label="Night mode"
+            aria-pressed="false"
+            ><Icon name="moon" class="moon" /><Icon
+              name="sun"
+              class="sun"
+            /></button
+          >
+          <button
+            class="menu-button"
+            type="button"
+            aria-label="Open navigation"
+            aria-expanded="false"
+            aria-controls="navigation"><Icon name="menu" /></button
+          >
+        </div>
       </div>
     </header>
     <main id="main"><slot /></main>
@@ -129,6 +151,27 @@ const nav = [
     </footer>
     <DeLorean />
     <script>
+      const night = document.querySelector<HTMLButtonElement>(".night-button")!;
+      const html = document.documentElement;
+      night.setAttribute(
+        "aria-pressed",
+        String(html.dataset.theme === "night"),
+      );
+      night.addEventListener("click", () => {
+        const on = html.dataset.theme !== "night";
+        if (on) html.dataset.theme = "night";
+        else delete html.dataset.theme;
+        night.setAttribute("aria-pressed", String(on));
+        document.querySelector<HTMLMetaElement>(
+          'meta[name="theme-color"]',
+        )!.content = on ? "#0e0f11" : "#f3f4f4";
+        try {
+          localStorage.setItem("theme", on ? "night" : "day");
+        } catch {
+          // Private windows may refuse; the choice then lasts for this page.
+        }
+        dispatchEvent(new Event("themechange"));
+      });
       const toggle = document.querySelector<HTMLButtonElement>(".menu-button");
       const nav = document.querySelector<HTMLElement>("#navigation");
       function closeMenu() {

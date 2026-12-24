@@ -115,6 +115,10 @@ export function mountRack(
       });
       view.model = model;
       model.setRack(rack, live);
+      const night = () =>
+        model.night(document.documentElement.dataset.theme === "night");
+      night();
+      addEventListener("themechange", night);
       if (view.selected) {
         const name = view.selected;
         view.selected = null;
@@ -145,15 +149,12 @@ export function mountRack(
       const nudge = () => {
         if (touched || view.selected || shown++ > 2) return;
         model.open(true);
-        over = "zeus";
         model.peek("zeus");
-        label(touch ? "Tap me" : "Click me", "I come out of the rack");
-        follow();
+        note.dataset.tell = "";
         setTimeout(() => {
+          delete note.dataset.tell;
           if (touched) return;
-          over = null;
           model.peek(null);
-          follow();
           setTimeout(nudge, 7000);
         }, 4200);
       };

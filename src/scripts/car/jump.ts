@@ -2,11 +2,13 @@
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
+  BackSide,
   BoxGeometry,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
   Color,
+  CylinderGeometry,
   DirectionalLight,
   DoubleSide,
   Float32BufferAttribute,
@@ -24,6 +26,9 @@ import {
   PointsMaterial,
   RepeatWrapping,
   Scene,
+  SphereGeometry,
+  Sprite,
+  SpriteMaterial,
   SRGBColorSpace,
   SpotLight,
   TubeGeometry,
@@ -44,8 +49,29 @@ export async function jump(
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.15;
   const scene = new Scene();
-  scene.background = new Color("#090d17");
-  scene.fog = new Fog("#090d17", 14, 105);
+  // Night sky with a town's glow along the horizon; the road fades into it.
+  const night = document.createElement("canvas");
+  night.width = 4;
+  night.height = 512;
+  {
+    const g = night.getContext("2d")!,
+      f = g.createLinearGradient(0, 0, 0, 512);
+    f.addColorStop(0, "#04060c");
+    f.addColorStop(0.3, "#080c17");
+    f.addColorStop(0.44, "#141a2b");
+    f.addColorStop(0.5, "#2b2c3a");
+    f.addColorStop(1, "#0a0d15");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 4, 512);
+  }
+  const skyMap = new CanvasTexture(night);
+  skyMap.colorSpace = SRGBColorSpace;
+  const sky = new Mesh(
+    new SphereGeometry(150, 32, 48),
+    new MeshBasicMaterial({ map: skyMap, side: BackSide, fog: false }),
+  );
+  scene.add(sky);
+  scene.fog = new Fog("#20222f", 18, 120);
   scene.environment = studio(renderer, true);
   scene.environmentIntensity = 1.25;
   const camera = new PerspectiveCamera(38, 1, 0.1, 300);
@@ -97,21 +123,74 @@ export async function jump(
   ground.rotation.x = -Math.PI / 2;
   ground.position.y = -0.03;
   scene.add(ground);
-  const POSTS = 34,
-    GAP = 8;
+  const POSTS = 20,
+    GAP = 13;
   const posts = new InstancedMesh(
-    new BoxGeometry(0.09, 3.4, 0.09),
+    new CylinderGeometry(0.035, 0.07, 5.2, 12),
     new MeshStandardMaterial({ color: "#23272f", roughness: 0.6 }),
     POSTS * 2,
   );
   const lamps = new InstancedMesh(
-    new BoxGeometry(0.16, 0.16, 1.1),
-    new MeshBasicMaterial({ color: new Color("#ffd9a0").multiplyScalar(2.4) }),
+    new BoxGeometry(0.62, 0.02, 0.2),
+    new MeshBasicMaterial({ color: new Color("#ffd9a0").multiplyScalar(3) }),
     POSTS * 2,
   );
-  posts.frustumCulled = lamps.frustumCulled = false;
-  scene.add(posts, lamps);
-  const beam = new SpotLight("#fff1d0", 900, 60, 0.42, 0.7, 1.6);
+  const arms = new InstancedMesh(
+    new BoxGeometry(1.5, 0.07, 0.09),
+    posts.material,
+    POSTS * 2,
+  );
+  const hoods = new InstancedMesh(
+    new BoxGeometry(0.74, 0.09, 0.28),
+    posts.material,
+    POSTS * 2,
+  );
+  // What a lens and wet air do to a bright light, and the pool it leaves below.
+  const halo = document.createElement("canvas");
+  halo.width = halo.height = 256;
+  {
+    const g = halo.getContext("2d")!,
+      f = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    f.addColorStop(0, "rgba(255,255,255,1)");
+    f.addColorStop(0.08, "rgba(255,255,255,0.5)");
+    f.addColorStop(0.25, "rgba(255,255,255,0.14)");
+    f.addColorStop(0.55, "rgba(255,255,255,0.035)");
+    f.addColorStop(1, "rgba(255,255,255,0)");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 256, 256);
+  }
+  const haloMap = new CanvasTexture(halo);
+  const shine = (color: string, opacity: number) => ({
+    map: haloMap,
+    color,
+    transparent: true,
+    opacity,
+    blending: AdditiveBlending,
+    depthWrite: false,
+  });
+  const lampAt = new Float32Array(POSTS * 2 * 3),
+    lampPoints = new BufferGeometry();
+  lampPoints.setAttribute("position", new Float32BufferAttribute(lampAt, 3));
+  const lampGlow = new Points(
+    lampPoints,
+    new PointsMaterial({ ...shine("#ffc98a", 0.85), size: 4.2 }),
+  );
+  const pools = new InstancedMesh(
+    new PlaneGeometry(9, 11).rotateX(-Math.PI / 2),
+    new MeshBasicMaterial(shine("#ffb979", 0.3)),
+    POSTS * 2,
+  );
+  for (const o of [posts, lamps, arms, hoods, pools, lampGlow])
+    o.frustumCulled = false;
+  scene.add(posts, lamps, arms, hoods, pools, lampGlow);
+  const heads = [-0.6, 0.6].map((x) => {
+    const s = new Sprite(new SpriteMaterial(shine("#fff0d2", 0.8)));
+    s.position.set(x, 0.6, -2.1);
+    s.scale.setScalar(1.1);
+    car.group.add(s);
+    return s;
+  });
+  const beam = new SpotLight("#ffeccb", 120, 90, 0.95, 1, 1.05);
   beam.position.set(0, 0.7, -2);
   beam.target.position.set(0, -0.6, -20);
   scene.add(beam, beam.target);
@@ -308,10 +387,21 @@ export async function jump(
           (((((i >> 1) * GAP - travelled) % (POSTS * GAP)) + POSTS * GAP) %
             (POSTS * GAP)),
         x = i % 2 ? 7.4 : -5.2;
-      posts.setMatrixAt(i, m.makeTranslation(x, 1.7, z));
-      lamps.setMatrixAt(i, m.makeTranslation(x + (i % 2 ? -0.5 : 0.5), 3.4, z));
+      posts.setMatrixAt(i, m.makeTranslation(x, 2.6, z));
+      const inward = i % 2 ? -1 : 1;
+      arms.setMatrixAt(i, m.makeTranslation(x + inward * 0.72, 5.2, z));
+      hoods.setMatrixAt(i, m.makeTranslation(x + inward * 1.7, 5.2, z));
+      lamps.setMatrixAt(i, m.makeTranslation(x + inward * 1.7, 5.145, z));
+      pools.setMatrixAt(i, m.makeTranslation(x + inward * 2.6, 0.015, z));
+      lampAt.set([x + inward * 1.7, 5.1, z], i * 3);
     }
-    posts.instanceMatrix.needsUpdate = lamps.instanceMatrix.needsUpdate = true;
+    for (const o of [posts, lamps, arms, hoods, pools])
+      o.instanceMatrix.needsUpdate = true;
+    lampPoints.attributes.position.array.set(lampAt);
+    lampPoints.attributes.position.needsUpdate = true;
+    // Headlights only dazzle when they point at the camera.
+    const facing = MathUtils.smoothstep(-camera.position.z, 0.5, 5);
+    heads.forEach((s) => (s.material.opacity = facing * 0.85));
     const rush = MathUtils.smoothstep(run, 0.35, 1),
       power = flashed ? 0 : MathUtils.smoothstep(run, 0.55, 1);
     streakAt.forEach((p, i) => {

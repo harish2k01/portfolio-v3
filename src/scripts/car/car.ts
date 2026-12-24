@@ -184,6 +184,34 @@ function brushed() {
   return t;
 }
 
+/** Steel is never even: hands, cloths and weather leave it slightly patchy. */
+function worn() {
+  const c = document.createElement("canvas");
+  c.width = c.height = 256;
+  const g = c.getContext("2d")!;
+  let seed = 11;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  g.fillStyle = "#d8d8d8";
+  g.fillRect(0, 0, 256, 256);
+  for (let i = 0; i < 70; i++) {
+    const x = rnd() * 256,
+      y = rnd() * 256,
+      r = 14 + rnd() * 46,
+      v = rnd() > 0.5 ? 255 : 150;
+    for (const ox of [0, 256, -256])
+      for (const oy of [0, 256, -256]) {
+        const f = g.createRadialGradient(x + ox, y + oy, 0, x + ox, y + oy, r);
+        f.addColorStop(0, `rgba(${v},${v},${v},0.09)`);
+        f.addColorStop(1, `rgba(${v},${v},${v},0)`);
+        g.fillStyle = f;
+        g.fillRect(0, 0, 256, 256);
+      }
+  }
+  const t = new CanvasTexture(c);
+  t.wrapS = t.wrapT = RepeatWrapping;
+  return t;
+}
+
 /**
  * The room the car reflects: a white cyclorama with a long light overhead and
  * a dark floor, or a night road. A crisp horizon is what makes metal read as metal.
@@ -191,7 +219,7 @@ function brushed() {
 export function studio(renderer: WebGLRenderer, dark = false): Texture {
   const room = new Scene();
   const c = document.createElement("canvas");
-  c.width = 16;
+  c.width = 1024;
   c.height = 512;
   const g = c.getContext("2d")!;
   const sky = g.createLinearGradient(0, 0, 0, 512);
@@ -206,10 +234,10 @@ export function studio(renderer: WebGLRenderer, dark = false): Texture {
       ]
     : [
         [0, "#8f959b"],
-        [0.2, "#6d7379"],
-        [0.38, "#42474d"],
-        [0.46, "#7b8187"],
-        [0.5, "#c4c8cb"],
+        [0.2, "#7b8187"],
+        [0.36, "#2f3338"],
+        [0.45, "#6b7177"],
+        [0.5, "#dfe3e6"],
         [0.506, "#141517"],
         [0.6, "#2b2d30"],
         [0.75, "#54575a"],
@@ -217,7 +245,31 @@ export function studio(renderer: WebGLRenderer, dark = false): Texture {
       ];
   stops.forEach(([at, colour]) => sky.addColorStop(at, colour));
   g.fillStyle = sky;
-  g.fillRect(0, 0, 16, 512);
+  g.fillRect(0, 0, 1024, 512);
+  if (!dark) {
+    // Softboxes and dark flags round the room: they slide over the steel as it turns.
+    const wash = (
+      x: number,
+      w: number,
+      tone: string,
+      strength: number,
+      top: number,
+      bottom: number,
+    ) => {
+      for (const at of [x, x - 1024, x + 1024]) {
+        const side = g.createLinearGradient(at - w, 0, at + w, 0);
+        side.addColorStop(0, `rgba(${tone},0)`);
+        side.addColorStop(0.5, `rgba(${tone},${strength})`);
+        side.addColorStop(1, `rgba(${tone},0)`);
+        g.fillStyle = side;
+        g.fillRect(at - w, top, w * 2, bottom - top);
+      }
+    };
+    wash(120, 150, "255,255,255", 0.38, 150, 256);
+    wash(400, 130, "12,14,17", 0.42, 120, 256);
+    wash(610, 110, "255,255,255", 0.32, 170, 256);
+    wash(860, 170, "12,14,17", 0.4, 110, 256);
+  }
   const map = new CanvasTexture(c);
   map.colorSpace = SRGBColorSpace;
   const dome = new Mesh(
@@ -253,7 +305,7 @@ export function studio(renderer: WebGLRenderer, dark = false): Texture {
     panel(20, 0.5, 10, 1.6, 0, 1.6, "#ffb27a");
   } else {
     panel(4, 18, 1.5, 10, 0, 3.6);
-    panel(1, 18, -6, 8.5, 0, 5.5);
+    panel(1, 18, -6, 8.5, 0, 4.2);
     panel(20, 1.1, 12, 4.6, 0, 3);
     panel(20, 0.8, -12, 5.4, 0, 2.4);
     panel(4, 3, -5, 4, 12, 2.2);
@@ -352,8 +404,9 @@ export function buildCar(shade?: Uint8Array): Car {
   const steel = new MeshPhysicalMaterial({
     color: "#c3c5c6",
     metalness: 1,
-    roughness: 0.27,
-    anisotropy: 0.3,
+    roughness: 0.3,
+    roughnessMap: worn(),
+    anisotropy: 0.2,
     bumpMap: grain,
     bumpScale: 0.1,
     side: DoubleSide,
@@ -383,9 +436,9 @@ export function buildCar(shade?: Uint8Array): Car {
     side: DoubleSide,
   });
   const chrome = new MeshStandardMaterial({
-    color: "#d5d8db",
+    color: "#a9adb1",
     metalness: 1,
-    roughness: 0.16,
+    roughness: 0.24,
   });
   const lens = new MeshPhysicalMaterial({
     color: "#dfe6ea",

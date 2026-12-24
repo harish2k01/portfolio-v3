@@ -1,6 +1,14 @@
 // The DeLorean in the corner: a small live 3D view that turns until it is picked.
 import {
   ACESFilmicToneMapping,
+  AdditiveBlending,
+  CanvasTexture,
+  Mesh,
+  MeshBasicMaterial,
+  PlaneGeometry,
+  Sprite,
+  SpriteMaterial,
+  type Texture,
   DirectionalLight,
   PerspectiveCamera,
   Scene,
@@ -12,7 +20,10 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.toneMapping = ACESFilmicToneMapping;
   const scene = new Scene();
-  scene.environment = studio(renderer);
+  const day = studio(renderer);
+  let dusk: Texture | null = null,
+    dark = false;
+  scene.environment = day;
   scene.environmentIntensity = 1.1;
   const camera = new PerspectiveCamera(12.5, 1, 1, 60);
   camera.position.set(0, 3.3, 14.6);
@@ -23,6 +34,59 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   const car = await loadCar();
   scene.add(car.group);
   car.group.add(groundShadow(0.5));
+  // Headlights: a glow at each lamp and the light they throw on the ground.
+  const paint = (draw: (g: CanvasRenderingContext2D) => void) => {
+    const c = document.createElement("canvas");
+    c.width = c.height = 256;
+    draw(c.getContext("2d")!);
+    return new CanvasTexture(c);
+  };
+  const halo = paint((g) => {
+    const f = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    f.addColorStop(0, "rgba(255,240,208,1)");
+    f.addColorStop(0.12, "rgba(255,236,200,0.45)");
+    f.addColorStop(0.4, "rgba(255,226,180,0.1)");
+    f.addColorStop(1, "rgba(255,226,180,0)");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 256, 256);
+  });
+  const throwMap = paint((g) => {
+    g.filter = "blur(14px)";
+    for (const x of [98, 158]) {
+      const f = g.createLinearGradient(0, 250, 0, 20);
+      f.addColorStop(0, "rgba(255,236,196,0.95)");
+      f.addColorStop(0.35, "rgba(255,230,184,0.4)");
+      f.addColorStop(1, "rgba(255,226,176,0)");
+      g.fillStyle = f;
+      g.beginPath();
+      g.moveTo(x - 12, 236);
+      g.lineTo(x - 62, 24);
+      g.lineTo(x + 62, 24);
+      g.lineTo(x + 12, 236);
+      g.fill();
+    }
+  });
+  const glow = {
+    transparent: true,
+    depthWrite: false,
+    blending: AdditiveBlending,
+  };
+  const heads = [-0.62, 0.62].map((x) => {
+    const s = new Sprite(new SpriteMaterial({ map: halo, ...glow }));
+    s.position.set(x, 0.6, -2.12);
+    s.scale.setScalar(0.95);
+    return s;
+  });
+  const beam = new Mesh(
+    new PlaneGeometry(3.6, 3.4),
+    new MeshBasicMaterial({ map: throwMap, opacity: 1, ...glow }),
+  );
+  beam.rotation.x = -Math.PI / 2;
+  beam.position.set(0, 0.02, -3.65);
+  [...heads, beam].forEach((o) => {
+    o.visible = false;
+    car.group.add(o);
+  });
   let angle = -2.45,
     speed = 0.45,
     goal = 0.45,
@@ -31,13 +95,16 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   const size = () => {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w) return;
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.setPixelRatio(Math.max(2, Math.min(3, devicePixelRatio * 1.5)));
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   };
   const draw = () => {
     car.group.rotation.y = angle;
+    // Lamps only dazzle when they point at you.
+    const facing = Math.max(0, -Math.cos(angle));
+    heads.forEach((s) => (s.material.opacity = facing ** 0.7));
     renderer.render(scene, camera);
   };
   const loop = (now: number) => {
@@ -57,10 +124,21 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
     draw();
   }).observe(canvas);
   return {
+    night(on: boolean) {
+      dark = on;
+      if (on) dusk ??= studio(renderer, true);
+      scene.environment = on ? dusk : day;
+      scene.environmentIntensity = on ? 1.7 : 1.1;
+      sun.intensity = on ? 0.5 : 1.1;
+      sun.color.set(on ? "#ffc987" : "#fff");
+      [...heads, beam].forEach((o) => (o.visible = on));
+      car.beams(on ? 0.7 : 0);
+      draw();
+    },
     hurry(on: boolean) {
       goal = on ? 1.5 : 0.45;
       car.charge(on ? 0.5 : 0);
-      car.beams(on ? 0.4 : 0);
+      car.beams(dark ? 0.7 : on ? 0.4 : 0);
     },
     run(on: boolean) {
       if (reduced || on === running) return;

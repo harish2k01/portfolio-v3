@@ -11,6 +11,7 @@ import {
   ExtrudeGeometry,
   Group,
   HemisphereLight,
+  PointLight,
   InstancedMesh,
   MathUtils,
   Matrix4,
@@ -18,6 +19,11 @@ import {
   MeshBasicMaterial,
   MeshPhysicalMaterial,
   CustomBlending,
+  DoubleSide,
+  DstAlphaFactor,
+  OneFactor,
+  OneMinusSrcAlphaFactor,
+  NoBlending,
   MeshStandardMaterial,
   Object3D,
   OrthographicCamera,
@@ -44,6 +50,14 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createDeveloper, sample } from "./develop";
+import {
+  board as piBoard,
+  chip,
+  coat,
+  legends,
+  realSize,
+  tape,
+} from "./surfaces";
 import { shownName } from "../../lib/names";
 import type { Rack } from "../../lib/rack";
 
@@ -75,6 +89,7 @@ export interface RackModel {
   select(name: string | null): void;
   open(on: boolean): void;
   setRack(rack: Rack, live: boolean): void;
+  night(on: boolean): void;
   setOff(names: Set<string>): void;
   /** Sends a light along the cable to a machine. */
   send(name: string): void;
@@ -86,24 +101,6 @@ export interface RackModel {
   has(name: string): boolean;
 }
 
-function speckle(size: number, spread: number) {
-  const c = document.createElement("canvas");
-  c.width = c.height = size;
-  const g = c.getContext("2d")!;
-  const d = g.createImageData(size, size);
-  let seed = 7;
-  for (let i = 0; i < d.data.length; i += 4) {
-    seed = (seed * 16807) % 2147483647;
-    const v = 128 + (seed / 2147483647 - 0.5) * spread;
-    d.data[i] = d.data[i + 1] = d.data[i + 2] = v;
-    d.data[i + 3] = 255;
-  }
-  g.putImageData(d, 0, 0);
-  const t = new CanvasTexture(c);
-  t.wrapS = t.wrapT = RepeatWrapping;
-  t.repeat.set(0.09, 0.09);
-  return t;
-}
 function print(text: string, height: number, color = "#c9ccd0", weight = 600) {
   const c = document.createElement("canvas");
   const g = c.getContext("2d")!;
@@ -203,6 +200,15 @@ export function createRack(
   const hemi = new HemisphereLight("#f7faff", "#c9c7c2", SKY * 0.36);
   hemi.layers.enableAll();
   scene.add(hemi);
+  // Night: a warm strip under the lid washes down over everything.
+  let dark = false;
+  const strip = [-15, 0, 15].map((x) => {
+    const l = new PointLight("#ffb971", 0, 0, 1.95);
+    l.userData.x = x;
+    l.layers.enableAll();
+    scene.add(l);
+    return l;
+  });
   /** Lights whatever is being looked at; `n` picks the sample, 0 is at rest. */
   function light3(centre: Vector3, extent: number, n: number) {
     const [a, b] = sample(n),
@@ -220,6 +226,7 @@ export function createRack(
         );
       p.setLength(220).add(centre);
     }
+    const room = dark ? 0.16 : 1;
     // The room: every direction, a little darker from below.
     if (n) {
       const up = 1 - 1.62 * d,
@@ -229,11 +236,30 @@ export function createRack(
         .set(Math.cos(around) * flat, up, Math.sin(around) * flat)
         .multiplyScalar(220)
         .add(centre);
-      sky.light.intensity = SKY * (up > 0 ? 0.72 + up * 0.4 : 0.5);
+      sky.light.intensity = SKY * (up > 0 ? 0.72 + up * 0.4 : 0.5) * room;
+    } else {
+      // Moving: one light from above and in front stands in for the room.
+      sky.light.position.set(20, 170, 138).add(centre);
+      sky.light.intensity = SKY * 0.34 * room;
     }
-    sky.light.visible = n > 0;
-    hemi.visible = n === 0;
-    shade.opacity = n ? 0.42 : 0.15;
+    hemi.intensity = n ? 0 : SKY * 0.2 * room;
+    key.light.intensity = key.power * (dark ? 0.16 : 1);
+    side.light.intensity = side.power * (dark ? 0.7 : 1);
+    shade.opacity = dark ? 0 : n ? 0.42 : 0.15;
+    const top = extent > 60 ? H / 2 + 7 : extent * 1.15,
+      ahead = extent > 60 ? FRONT + 27 : extent * 1.25;
+    strip.forEach((l) => {
+      l.visible = dark;
+      l.intensity = extent > 60 ? 10500 : extent ** 1.95 * 9;
+      l.position
+        .set(
+          (l.userData.x * extent) / 92 + (n ? (a - 0.5) * extent * 0.18 : 0),
+          top + (n ? (b - 0.5) * 3 : 0),
+          ahead + (n ? (d - 0.5) * 5 : 0),
+        )
+        .applyAxisAngle(UP, extent > 60 ? 0 : camera.rotation.y)
+        .add(centre);
+    });
     for (const l of [key, side, sky]) {
       l.light.target.position.copy(centre);
       l.light.target.updateMatrixWorld();
@@ -250,10 +276,11 @@ export function createRack(
     }
     renderer.shadowMap.needsUpdate = true;
   }
-  const shift = new Vector3();
+  const shift = new Vector3(),
+    UP = new Vector3(0, 1, 0);
   const developer = createDeveloper(renderer);
 
-  const grain = speckle(256, 90);
+  const grain = coat(512, 5200, 6, 4.2);
   // Uneven sheen, as if someone had handled it.
   const wear = (() => {
     const c = document.createElement("canvas");
@@ -336,6 +363,40 @@ export function createRack(
       emissiveIntensity: 1.5,
     });
   const green = led("#35e06f");
+  const gold = new MeshStandardMaterial({
+    color: "#d3b160",
+    roughness: 0.3,
+    metalness: 1,
+  });
+  const clear = new MeshPhysicalMaterial({
+    color: "#eef3f6",
+    roughness: 0.12,
+    transparent: true,
+    opacity: 0.55,
+    clearcoat: 1,
+  });
+  silver.bumpMap = grain;
+  silver.bumpScale = 0.12;
+  silver.roughnessMap = wear;
+  silver.roughness = 0.46;
+  zinc.roughnessMap = wear;
+  zinc.roughness = 0.4;
+  /** Turns a drawing into a flat label lying on a surface. */
+  const decal = (map: CanvasTexture, w: number, h: number, roughness = 0.6) => {
+    const m = new Mesh(
+      new PlaneGeometry(w, h),
+      new MeshStandardMaterial({
+        map,
+        transparent: true,
+        roughness,
+        polygonOffset: true,
+        polygonOffsetFactor: -2,
+      }),
+    );
+    m.receiveShadow = true;
+    m.userData.keep = true;
+    return m;
+  };
 
   const root = new Group();
   scene.add(root);
@@ -347,6 +408,8 @@ export function createRack(
     y = 0,
     z = 0,
   ) => {
+    const map = material as MeshStandardMaterial;
+    if (map.roughnessMap && geometry) realSize(geometry);
     const m = new Mesh(geometry, material);
     m.position.set(x, y, z);
     m.castShadow = m.receiveShadow = true;
@@ -534,7 +597,7 @@ export function createRack(
   ) => {
     const l = add(
       p,
-      new CylinderGeometry(0.11, 0.11, 0.12, 14),
+      new CylinderGeometry(0.15, 0.15, 0.12, 16),
       m.clone(),
       x,
       y,
@@ -542,7 +605,9 @@ export function createRack(
     );
     l.rotation.x = Math.PI / 2;
     l.castShadow = false;
-    l.userData.keep = true;
+    l.receiveShadow = false;
+    l.userData.keep = l.userData.live = true;
+    l.layers.set(2);
     leds.push({ mesh: l, rate, name: building });
     return l;
   };
@@ -646,24 +711,26 @@ export function createRack(
     return group;
   }
   const screw = (p: Object3D, x: number, y: number) => {
-    const s = add(
+    const washer = add(
       p,
-      new CylinderGeometry(0.42, 0.42, 0.22, 24),
+      new CylinderGeometry(0.52, 0.52, 0.08, 28),
+      plastic,
+      x,
+      y,
+      0.04,
+    );
+    const head = add(
+      p,
+      new CylinderGeometry(0.3, 0.41, 0.2, 28),
       zinc,
       x,
       y,
-      0.1,
+      0.17,
     );
-    s.rotation.x = Math.PI / 2;
-    const c = add(
-      p,
-      new CylinderGeometry(0.16, 0.16, 0.05, 6),
-      hole,
-      x,
-      y,
-      0.21,
-    );
-    c.rotation.x = Math.PI / 2;
+    washer.rotation.x = head.rotation.x = Math.PI / 2;
+    const turn = ((x * 7.3 + y * 3.1) % 1) * Math.PI;
+    for (const a of [0, Math.PI / 2])
+      box(p, 0.4, 0.085, 0.05, hole, x, y, 0.255, 0).rotation.z = turn + a;
   };
   const ears = (p: Object3D, h: number, w = FACE) =>
     [-1, 1].forEach((s) =>
@@ -704,11 +771,14 @@ export function createRack(
   const swu = unit("switch", sw, new Vector3(0, 0, -4.8), 11, [0.5, 0.3], 0.3);
   box(swu, 17.6, 2.9, 10, std("#26292d", 0.45, 0.65), 0, 0, -4.8, 0.18);
   const ports: Vector3[] = [];
+  const order = [1, 0, 2, 5, 6]; // the port each cable goes into
   row(8, 1.52, (x, i) => {
     box(swu, 1.32, 1.2, 0.3, zinc, x + 1.9, -0.42, 0.12, 0.04);
     box(swu, 1.1, 0.95, 0.34, hole, x + 1.9, -0.45, 0.14, 0);
     ports.push(new Vector3(x + 1.9, -0.45, 0.2));
-    if (i < 6) light(swu, x + 1.9, 0.62, 0.22, green, 3 + i * 1.7);
+    // Only the ports with a cable in them have a link, so only those blink.
+    if (order.includes(i))
+      light(swu, x + 1.9, 0.62, 0.22, green, 6 + (i % 3) * 1.7);
   });
   light(swu, -7.6, -0.45, 0.22);
   row(12, 0.8, (z) =>
@@ -763,7 +833,7 @@ export function createRack(
       box(u, 1.15, 0.36, 0.14, usb, px, -0.72, 0.34, 0);
     });
     box(u, 0.95, 0.95, 0.12, std("#1d1f22", 0.35, 0.3), 7.6, -0.72, 0.33, 0.2);
-    light(u, 7.6, -0.35, 0.4);
+    light(u, 7.6, -0.35, 0.4, green, rate * 0.6);
     light(u, 6.6, -0.72, 0.4, green, rate);
     const t = print(name, 0.95);
     t.position.set(-8, -0.7, 0.36);
@@ -803,8 +873,8 @@ export function createRack(
     box(u, 1.15, 0.95, 0.16, hole, -3.2, -0.6, back, 0);
     return g;
   }
-  mini("zeus", -FACE / 4, 9, 5);
-  mini("athena", FACE / 4, 9, 11);
+  mini("zeus", -FACE / 4, 9, 7);
+  mini("athena", FACE / 4, 9, 8.5);
 
   // Laptop, closed, on a sliding shelf.
   const lap = drawer("hermes", 7.5, 1, 19);
@@ -838,8 +908,15 @@ export function createRack(
     ),
   );
   box(lu, 10, 0.04, 6, std("#8f9297", 0.3, 0.8), -2, 0.38, -5, 0.02);
+  const keys = decal(legends(), 28, 10);
+  keys.rotation.x = -Math.PI / 2;
+  keys.position.set(-2, 0.516, -15.4);
+  const tag = decal(tape("hermes"), 3.4, 0.9);
+  tag.rotation.x = -Math.PI / 2;
+  tag.position.set(9.6, 0.385, -3.2);
+  lu.add(keys, tag);
   box(lu, 1.1, 0.28, 0.1, hole, 10, -0.05, -0.48, 0);
-  light(lu, 12.4, -0.05, -0.46);
+  light(lu, 12.4, -0.05, -0.46, green, 5);
   box(lu, 0.14, 0.62, 1.3, hole, -18, -0.05, -4.2, 0); // network port, left side
   [-7, -9.4].forEach((z) => box(lu, 0.14, 0.34, 1.3, usb, -18, -0.05, z, 0));
   const lidHinge = new Group();
@@ -870,7 +947,13 @@ export function createRack(
   lapScreen.position.set(0, -0.05, 11.3);
   lapScreen.userData.keep = true;
   lidHinge.add(lapScreen);
+  const badge = mark(0.95);
+  badge.rotation.x = Math.PI / 2;
+  badge.position.set(-0.6, -0.045, 1.35);
+  lidHinge.add(badge);
+  box(lidHinge, 0.35, 0.03, 0.35, plastic, 0, -0.04, 21.05, 0.01); // Camera
   function paintLaptop() {
+    todo = 400;
     const g = lapFace.getContext("2d")!;
     g.fillStyle = "#101317";
     g.fillRect(0, 0, 1280, 800);
@@ -917,12 +1000,52 @@ export function createRack(
     box(pic, 9.6, 1.8, 0.35, red, 0, 1.05, s * 3.32, 0.16);
   });
   // The board, seen when the lid lifts.
-  box(pic, 8.5, 0.14, 5.6, std("#1f6a3c", 0.45, 0.1), 0, 0.85, 0, 0.05);
-  box(pic, 1.4, 0.14, 1.4, plastic, 1.6, 0.98, 0.2, 0.04);
-  box(pic, 1.1, 0.1, 1.1, silver, -0.6, 0.97, -0.4, 0.04);
+  box(pic, 8.5, 0.14, 5.6, std("#17603a", 0.4, 0.1), 0, 0.85, 0, 0.05);
+  const top = decal(piBoard(), 8.5, 5.6, 0.38);
+  top.rotation.x = -Math.PI / 2;
+  top.position.set(0, 0.925, 0);
+  pic.add(top);
+  const part = (
+    w: number,
+    h: number,
+    d: number,
+    m: Material,
+    x: number,
+    z: number,
+    lines?: string[],
+  ) => {
+    box(pic, w, h, d, m, x, 0.92 + h / 2, z, 0.03);
+    if (!lines) return;
+    const print = decal(chip(lines), w - 0.06, d - 0.06, 0.55);
+    print.rotation.x = -Math.PI / 2;
+    print.position.set(x, 0.925 + h, z);
+    pic.add(print);
+  };
+  part(1.4, 0.15, 1.4, plastic, 1.6, 0.1, ["BCM2837", "ARMv8", "1.2 GHz"]);
+  part(1.1, 0.1, 1.1, plastic, -0.6, -0.4, ["LAN9514", "JZX"]);
+  part(0.62, 0.12, 0.62, zinc, 3.5, -0.9);
+  part(0.5, 0.1, 0.4, plastic, 0.2, 1.1);
+  part(0.45, 0.24, 2.1, white0, -2.6, -0.3); // Camera and display ribbons
+  part(0.45, 0.24, 2.1, white0, 3.85, 0.7);
+  for (let i = 0; i < 34; i++) {
+    const a = (i * 0.7549) % 1,
+      b = (i * 0.5698) % 1;
+    part(
+      i % 3 ? 0.16 : 0.1,
+      0.07,
+      i % 3 ? 0.1 : 0.16,
+      i % 4 ? white0 : plastic,
+      -3.6 + a * 7.2,
+      -1.7 + b * 3.4,
+    );
+  }
+  [-0.9, -1.35].forEach((x) =>
+    add(pic, new CylinderGeometry(0.2, 0.2, 0.34, 20), zinc, x, 1.09, 1.15),
+  );
+  box(pic, 5.15, 0.24, 0.5, plastic, 0.6, 1.02, -2.45, 0.02);
   row(20, 0.25, (x) =>
     [-0.13, 0.13].forEach((z) =>
-      box(pic, 0.07, 0.55, 0.07, zinc, 0.6 + x, 1.15, -2.45 + z, 0),
+      box(pic, 0.065, 0.62, 0.065, gold, 0.6 + x, 1.15, -2.45 + z, 0),
     ),
   );
   row(3, 1.5, (x) => box(pic, 0.8, 0.3, 0.6, zinc, 1.4 + x, 1, 1.9, 0.05));
@@ -984,6 +1107,7 @@ export function createRack(
   const faceMap = new CanvasTexture(face);
   faceMap.colorSpace = SRGBColorSpace;
   faceMap.anisotropy = 8;
+  let todo = 0; // samples left to take after something small changed
   let nodeRows: { name: string; up: boolean; role: string }[] = [];
   let status = { up: 0, total: 0, pods: 0, live: false, healthy: true };
   let minute = "";
@@ -994,6 +1118,7 @@ export function createRack(
       timeZone: "Asia/Kolkata",
     });
   function paintPhone() {
+    todo = 400;
     minute = clock();
     const g = face.getContext("2d")!;
     const good = status.live && status.healthy && status.up === status.total;
@@ -1433,9 +1558,9 @@ export function createRack(
     0.12,
   );
   button.rotation.x = Math.PI / 2;
-  light(pve, 15.6, 3.4, 0.08);
+  light(pve, 15.6, 3.4, 0.08, green, 5);
   light(pve, 16.4, 3.4, 0.08, green, 7);
-  light(pve, 17.2, 3.4, 0.08, led("#ffb02e"));
+  light(pve, 17.2, 3.4, 0.08, led("#ffb02e"), 9);
   [-1.2, 0.2].forEach((y) => {
     box(pve, 0.62, 1.4, 0.2, zinc, 16.4, y * 1.2, 0.03, 0.04);
     box(pve, 0.4, 1.2, 0.24, usb, 16.4, y * 1.2, 0.04, 0);
@@ -1470,17 +1595,16 @@ export function createRack(
     ],
   };
   const cableInfo = [
-    { name: "zeus", y: -0.2, color: "#1b1c1e", side: -1 },
+    { name: "zeus", y: -0.2, color: "#d9d9d6", side: -1 },
     { name: "hermes", y: 0.9, color: "#d9d9d6", side: -1 },
     { name: "iris", y: -1.4, color: "#d2a419", side: -1 },
-    { name: "athena", y: -0.2, color: "#1b1c1e", side: 1 },
+    { name: "athena", y: -0.2, color: "#d9d9d6", side: 1 },
     { name: "pve", y: 6.9, color: "#d9d9d6", side: 1 },
   ];
   const cables = new Map<
     string,
     { curve: CatmullRomCurve3; material: MeshStandardMaterial }
   >();
-  const order = [1, 0, 2, 5, 6];
   cableInfo.forEach((cable, i) => {
     const from = world("switch", ports[order[i]].x, ports[order[i]].y, 0.2);
     const home = drawers.get(cable.name)!.group.position;
@@ -1521,7 +1645,30 @@ export function createRack(
     });
     cables.set(cable.name, { curve, material });
     add(root, new TubeGeometry(curve, 260, 0.27, 12), material);
-    box(root, 1.05, 0.85, 1.3, material, from.x, from.y, from.z + 0.7, 0.12);
+    box(root, 1.12, 0.84, 0.7, clear, from.x, from.y, from.z + 0.28, 0.05);
+    row(8, 0.11, (x) =>
+      box(
+        root,
+        0.05,
+        0.05,
+        0.4,
+        gold,
+        from.x + x,
+        from.y - 0.36,
+        from.z + 0.35,
+        0,
+      ),
+    );
+    box(root, 0.98, 0.76, 0.85, material, from.x, from.y, from.z + 1, 0.16);
+    const relief = add(
+      root,
+      new CylinderGeometry(0.29, 0.38, 0.8, 20),
+      material,
+      from.x,
+      from.y,
+      from.z + 1.75,
+    );
+    relief.rotation.x = Math.PI / 2;
     if (end) {
       const tip = curve.getPointAt(1),
         way = curve.getTangentAt(0.995);
@@ -1563,7 +1710,22 @@ export function createRack(
     depthWrite: false,
   });
   const pane = box(door, dw - 5, dh - 5, 0.4, glass, dw / 2, 0, 0, 0.05);
-  pane.castShadow = false;
+  pane.castShadow = pane.receiveShadow = false;
+  // The same glass again, only where a light or a fan is seen through it.
+  const tint = glass.clone();
+  Object.assign(tint, {
+    premultipliedAlpha: true,
+    blending: CustomBlending,
+    blendSrc: DstAlphaFactor,
+    blendDst: OneMinusSrcAlphaFactor,
+    blendSrcAlpha: ZeroFactor,
+    blendDstAlpha: OneFactor,
+  });
+  const over = new Mesh(pane.geometry, tint);
+  over.position.copy(pane.position);
+  over.layers.set(2);
+  over.userData.keep = true;
+  door.add(over);
   for (const [w, h, x, y] of [
     [dw, 2.6, dw / 2, dh / 2 - 1.3],
     [dw, 2.6, dw / 2, -dh / 2 + 1.3],
@@ -1602,6 +1764,40 @@ export function createRack(
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = BASE - 5.45;
   scene.add(contact);
+  // The strip itself, and the warm light it leaves on the floor.
+  const bar = add(
+    root,
+    new BoxGeometry(FACE - 3, 0.5, 0.5),
+    new MeshBasicMaterial({ color: new Color("#ffc37a").multiplyScalar(2.6) }),
+    0,
+    mid + H / 2 - 0.35,
+    FRONT + 0.9,
+  );
+  bar.castShadow = bar.receiveShadow = false;
+  const pool = document.createElement("canvas");
+  pool.width = pool.height = 256;
+  {
+    const g = pool.getContext("2d")!,
+      f = g.createRadialGradient(128, 128, 0, 128, 128, 128);
+    f.addColorStop(0, "rgba(255,176,92,0.55)");
+    f.addColorStop(0.45, "rgba(255,164,78,0.2)");
+    f.addColorStop(1, "rgba(255,160,70,0)");
+    g.fillStyle = f;
+    g.fillRect(0, 0, 256, 256);
+  }
+  const lit = new Mesh(
+    new PlaneGeometry(W * 2, D * 1.7),
+    new MeshBasicMaterial({
+      map: new CanvasTexture(pool),
+      transparent: true,
+      opacity: 0.8,
+      depthWrite: false,
+    }),
+  );
+  lit.rotation.x = -Math.PI / 2;
+  lit.position.set(0, BASE - 5.42, D / 2 + 8);
+  scene.add(lit);
+  lit.visible = bar.visible = false;
   // A soft shadow for the machine that is out, on its own layer.
   const under = new Mesh(
     new PlaneGeometry(1, 1),
@@ -1678,7 +1874,6 @@ export function createRack(
     paintPhone();
     paintLaptop();
     shareLight();
-    still = 0;
   }
 
   root.children.forEach((child) => bake(child));
@@ -1721,6 +1916,9 @@ export function createRack(
     pitch: 0,
     pitchAt: 0,
   };
+  const speed = { rackAt: 0, tipAt: 0, unitAt: 0, pitchAt: 0 };
+  const lean = { x: 0, y: 0 },
+    leanTo = { x: 0, y: 0 };
   const look = new Vector3(0, mid + 2, 0),
     eye = new Vector3(),
     goal = new Vector3(),
@@ -1743,8 +1941,62 @@ export function createRack(
     }
     resize();
   }
+  const sharp = new Vector3();
   let still = 0,
-    ticks = 0;
+    ticks = 0,
+    count = 0, // samples in the average
+    ready = 0; // how much of the finished picture shows
+  /** Something on a screen changed: work it in without starting over. */
+  const refresh = () => (todo = 400);
+  const settle = (at: number, to: number, share: number, close = 0.0004) =>
+    Math.abs(to - at) < close ? to : at + (to - at) * share;
+  // Lays down depth only, and wipes whatever lights it covers.
+  const mask = new MeshBasicMaterial({
+    color: "#000",
+    opacity: 0,
+    blending: NoBlending,
+    side: DoubleSide,
+  });
+  /** The still parts: the rack, and the machine that is out in front of it. */
+  function picture(focus: number, n: number) {
+    renderer.setRenderTarget(developer.frame);
+    renderer.clear();
+    if (focus < 1) {
+      camera.layers.set(0);
+      light3(centre, 92, n);
+      renderer.render(scene, camera);
+    }
+    if (focus > 0) {
+      renderer.render(veilScene, veilCamera);
+      renderer.clearDepth();
+      camera.layers.set(1);
+      light3(stage, radius * 1.7, n);
+      renderer.render(scene, camera);
+    }
+  }
+  /** Lights, fans and data on the move, hidden correctly by the still parts. */
+  function lively(focus: number) {
+    renderer.setRenderTarget(developer.frame);
+    renderer.clear();
+    light3(centre, 92, 0);
+    renderer.shadowMap.needsUpdate = false;
+    const pass = (layer: number) => {
+      pane.visible = false;
+      scene.overrideMaterial = mask;
+      camera.layers.set(layer);
+      renderer.render(scene, camera);
+      scene.overrideMaterial = null;
+      pane.visible = true;
+      camera.layers.set(layer + 2);
+      renderer.render(scene, camera);
+    };
+    if (focus < 1) pass(0);
+    if (focus > 0) {
+      renderer.render(veilScene, veilCamera);
+      renderer.clearDepth();
+      pass(1);
+    }
+  }
   const wasEye = new Vector3(),
     wasLook = new Vector3(),
     centre = new Vector3(0, mid, 0);
@@ -1755,14 +2007,15 @@ export function createRack(
     return c * c * (3 - 2 * c);
   };
   const setLayer = (u: Unit, layer: number) =>
-    u.pivot.traverse((o) => o.layers.set(layer));
+    u.pivot.traverse((o) => o.layers.set(layer + (o.userData.live ? 2 : 0)));
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
     renderer.setPixelRatio(Math.min(slow ? 1 : 2, devicePixelRatio));
     renderer.setSize(w, h, false);
+    // A new size starts from an empty picture, so never fade from the old one.
     developer.resize(renderer.domElement.width, renderer.domElement.height);
-    still = 0;
+    still = count = ready = 0;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -1777,13 +2030,29 @@ export function createRack(
     }
     door.rotation.y = -swing * 2.3;
 
-    turn.rackAt += (turn.rack - turn.rackAt) * ease(7);
-    turn.tipAt += (turn.tip - turn.tipAt) * ease(7);
-    turn.unitAt += (turn.unit - turn.unitAt) * ease(8);
-    turn.pitchAt += (turn.pitch - turn.pitchAt) * ease(8);
-    const a = 0.42 + turn.rackAt;
+    // Springs: they arrive a touch too far, then settle, as a real thing would.
+    const spring = (
+      at: "rackAt" | "tipAt" | "unitAt" | "pitchAt",
+      to: number,
+    ) => {
+      if (snap) return void (turn[at] = to);
+      const gap = to - turn[at];
+      speed[at] += (gap * 85 - speed[at] * 13) * dt;
+      if (Math.abs(gap) < 0.0004 && Math.abs(speed[at]) < 0.004) {
+        turn[at] = to;
+        speed[at] = 0;
+      } else turn[at] += speed[at] * dt;
+    };
+    spring("rackAt", turn.rack);
+    spring("tipAt", turn.tip);
+    spring("unitAt", turn.unit);
+    spring("pitchAt", turn.pitch);
+    // It leans a little towards the pointer.
+    lean.x = settle(lean.x, leanTo.x, ease(4), 0.0008);
+    lean.y = settle(lean.y, leanTo.y, ease(4), 0.0008);
+    const a = 0.42 + turn.rackAt + lean.x * 0.07;
     const chosen = selected ? units.get(selected) : null;
-    if (chosen) radius += (chosen.radius - radius) * ease(6);
+    if (chosen) radius = settle(radius, chosen.radius, ease(6), 0.004);
     stage
       .set(Math.sin(a), 0, Math.cos(a))
       .multiplyScalar(62 + radius)
@@ -1802,8 +2071,8 @@ export function createRack(
           );
       const nudgeTo =
         !selected && (hovered === name || peeked === name) ? 1 : 0;
-      const nudged = Math.abs(nudgeTo - u.nudge) > 0.002;
-      u.nudge += (nudgeTo - u.nudge) * ease(9);
+      const nudged = nudgeTo !== u.nudge;
+      u.nudge = settle(u.nudge, nudgeTo, ease(9), 0.002);
       const slide = smooth(u.p / 0.45),
         lift = smooth((u.p - 0.28) / 0.72);
       const bay = drawers.get(name);
@@ -1816,8 +2085,16 @@ export function createRack(
       if (!bay?.reach) u.pivot.position.z += u.nudge * 1.2;
       u.pivot.position.lerp(v.copy(stage).sub(u.home.position), lift);
       u.pivot.rotation.set(
-        MathUtils.lerp(u.tilt.x, u.pose[1] + turn.pitchAt, lift),
-        MathUtils.lerp(u.tilt.y, a - u.pose[0] + turn.unitAt, lift),
+        MathUtils.lerp(
+          u.tilt.x,
+          u.pose[1] + turn.pitchAt - lean.y * 0.09,
+          lift,
+        ),
+        MathUtils.lerp(
+          u.tilt.y,
+          a - u.pose[0] + turn.unitAt + lean.x * 0.13,
+          lift,
+        ),
         0,
       );
       if (lift > 0 !== u.lift > 0) setLayer(u, lift > 0 ? 1 : 0);
@@ -1845,14 +2122,18 @@ export function createRack(
     ).opacity = charge;
     (piLead.material as MeshStandardMaterial).opacity = loose("iris");
 
-    leds.forEach(({ mesh, rate, name }) => {
-      const on = !off.has(name) && !down.has(name);
+    // Link lights flicker with traffic: on most of the time, never regular.
+    leds.forEach(({ mesh, rate, name }, i) => {
+      const on = !off.has(name) && !down.has(name),
+        beat =
+          Math.sin(Math.floor(time * rate + i * 0.37) * 78.233 + i * 12.9898) *
+          43758.5453,
+        lit = !rate || options.reduced || beat - Math.floor(beat) > 0.38;
       (mesh.material as MeshStandardMaterial).emissiveIntensity = !on
         ? 0
-        : !rate ||
-            Math.sin(time * rate) * Math.sin(time * rate * 0.37 + rate) > -0.12
-          ? 1.5
-          : 0.12;
+        : lit
+          ? 2.2
+          : 0.06;
     });
     if (!options.reduced && !down.has("pve")) {
       spin.rotation.y -= dt * 9;
@@ -1877,7 +2158,7 @@ export function createRack(
 
     // Camera: the whole rack, or the machine that is out.
     const tan = Math.tan(MathUtils.degToRad(camera.fov / 2));
-    wide += ((isOpen ? 116 : 90) - wide) * ease(3);
+    wide = settle(wide, isOpen ? 116 : 90, ease(3), 0.02);
     const spread = MathUtils.lerp(
       wide,
       88,
@@ -1892,7 +2173,7 @@ export function createRack(
       mid + 0.5,
       4 * Math.max(0, Math.cos(turn.rackAt)),
     );
-    const e = 0.16 + turn.tipAt;
+    const e = 0.16 + turn.tipAt + lean.y * 0.035;
     goalEye
       .set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e))
       .multiplyScalar(far)
@@ -1907,6 +2188,10 @@ export function createRack(
     first = false;
     look.lerp(goal, m);
     eye.lerp(goalEye, m);
+    if (look.distanceTo(goal) + eye.distanceTo(goalEye) < 0.03) {
+      look.copy(goal);
+      eye.copy(goalEye);
+    }
     camera.position.copy(eye);
     camera.lookAt(look);
 
@@ -1916,43 +2201,57 @@ export function createRack(
         Math.abs(turn.unit - turn.unitAt) +
         Math.abs(turn.pitch - turn.pitchAt) >
         0.0006 ||
-      wasEye.distanceToSquared(eye) + wasLook.distanceToSquared(look) >
-        0.0001 ||
-      trip >= 0
+      wasEye.distanceToSquared(eye) + wasLook.distanceToSquared(look) > 0.0001
     )
       still = 0;
     wasEye.copy(eye);
     wasLook.copy(look);
     still++;
-    // Phones draw every third frame once the picture has settled.
-    if ((coarse || slow) && still > 160 && ++ticks % 3) return;
-    const n = still > 2 ? still : 0;
-    const { width: pw, height: ph } = developer.frame;
-    if (n) {
-      const [jx, jy] = sample(n + 13);
-      camera.setViewOffset(pw, ph, jx - 0.5, jy - 0.5, pw, ph);
-    } else camera.clearViewOffset();
-
-    renderer.setRenderTarget(developer.frame);
-    renderer.clear();
-    {
-      camera.layers.set(0);
-      light3(centre, 92, n);
-      renderer.render(scene, camera);
-    }
+    const moving = still < 5 || (ready > 0 && !count);
+    if ((coarse || slow) && !moving && count > 256 && !todo && ++ticks % 2)
+      return;
     if (focus > 0) {
       under.position.copy(stage).setY(stage.y - radius * 0.62);
       under.scale.setScalar(radius * 3.1);
       (under.material as MeshBasicMaterial).opacity =
         smooth(focus * 2 - 1) * 0.2;
-      veil.opacity = 1 - smooth(focus * 1.3) * 0.97;
-      renderer.render(veilScene, veilCamera);
-      renderer.clearDepth();
-      camera.layers.set(1);
-      light3(stage, radius * 1.7, n);
-      renderer.render(scene, camera);
+      veil.opacity = 1 - smooth((focus - 0.2) / 0.7);
     }
-    developer.present(n ? Math.max(1 / 220, 1 / (n + 3)) : 1);
+    if (moving) {
+      count = 0;
+      ready = Math.max(0, ready - dt / 0.22);
+      camera.clearViewOffset();
+      picture(focus, 0);
+      developer.keep();
+    } else {
+      if (count < 256 || todo > 0) {
+        const n = ++count,
+          { width: pw, height: ph } = developer.frame,
+          [jx, jy] = sample(n + 13);
+        camera.setViewOffset(pw, ph, jx - 0.5, jy - 0.5, pw, ph);
+        // A real lens: only what is at the right distance is perfectly sharp.
+        const [la, lr] = sample(n + 211);
+        const open =
+          Math.sqrt(lr) *
+          eye.distanceTo(look) *
+          MathUtils.lerp(0.0035, 0.003, focus);
+        sharp.copy(look).lerp(eye, MathUtils.lerp(0.075, 0.09, focus));
+        v.set(Math.cos(la * Math.PI * 2), Math.sin(la * Math.PI * 2), 0)
+          .multiplyScalar(open)
+          .applyQuaternion(camera.quaternion);
+        camera.position.add(v);
+        camera.lookAt(sharp);
+        picture(focus, n);
+        developer.add(Math.max(1 / n, todo > 0 ? 1 / 80 : 0));
+        if (todo > 0) todo--;
+        camera.position.copy(eye);
+        camera.lookAt(look);
+        camera.clearViewOffset();
+      }
+      if (count >= 48) ready = Math.min(1, ready + dt / 0.7);
+    }
+    lively(focus);
+    developer.present(ready);
   }
   function shareLight() {
     scene.traverse((o) => {
@@ -1963,6 +2262,15 @@ export function createRack(
       }
     });
   }
+  // Fans turn on their own layer, so they are always sharp and at one speed.
+  [...fans, spin].forEach((g) =>
+    g.traverse((o) => {
+      o.userData.live = true;
+      o.layers.set(2);
+      o.castShadow = o.receiveShadow = false;
+    }),
+  );
+  packet.layers.set(2);
   shareLight();
   resize();
   paintPhone();
@@ -1988,12 +2296,15 @@ export function createRack(
   const ray = new Raycaster(),
     spot = new Vector2();
   ray.layers.enableAll();
-  function hit(e: PointerEvent) {
+  function aim(e: PointerEvent) {
     const r = canvas.getBoundingClientRect();
     spot.set(
       ((e.clientX - r.left) / r.width) * 2 - 1,
       1 - ((e.clientY - r.top) / r.height) * 2,
     );
+  }
+  function hit(e: PointerEvent) {
+    aim(e);
     ray.setFromCamera(spot, camera);
     const pool = selected ? [units.get(selected)!.pivot] : root.children;
     for (const { object } of ray.intersectObjects(pool, true)) {
@@ -2014,7 +2325,13 @@ export function createRack(
     }
     return null;
   }
-  let press: { x: number; y: number; moved: boolean } | null = null;
+  let press: {
+    x: number;
+    y: number;
+    moved: boolean;
+    vx: number;
+    at: number;
+  } | null = null;
   const hover = (name: string | null) => {
     if (name === hovered) return;
     hovered = name;
@@ -2023,12 +2340,22 @@ export function createRack(
   };
   canvas.style.cursor = "grab";
   canvas.addEventListener("pointerdown", (e) => {
-    press = { x: e.clientX, y: e.clientY, moved: false };
+    press = {
+      x: e.clientX,
+      y: e.clientY,
+      moved: false,
+      vx: 0,
+      at: e.timeStamp,
+    };
     canvas.setPointerCapture(e.pointerId);
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!press) {
-      if (e.pointerType === "mouse") hover(selected ? null : hit(e));
+      if (e.pointerType !== "mouse") return;
+      aim(e);
+      hover(selected ? null : hit(e));
+      leanTo.x = -spot.x;
+      leanTo.y = spot.y;
       return;
     }
     const dx = e.clientX - press.x,
@@ -2040,6 +2367,9 @@ export function createRack(
       options.onTouch?.();
       canvas.style.cursor = "grabbing";
     }
+    // Pixels per millisecond, smoothed.
+    press.vx += (dx / Math.max(1, e.timeStamp - press.at) - press.vx) * 0.35;
+    press.at = e.timeStamp;
     press.x = e.clientX;
     press.y = e.clientY;
     if (selected) {
@@ -2052,6 +2382,11 @@ export function createRack(
   });
   const release = (e: PointerEvent) => {
     const tap = press && !press.moved && e.type === "pointerup";
+    // Let go while moving and it carries on for a moment.
+    if (press?.moved && !options.reduced && e.timeStamp - press.at < 60) {
+      if (selected) turn.unit += MathUtils.clamp(press.vx * 1.9, -2.4, 2.4);
+      else turn.rack -= MathUtils.clamp(press.vx * 1.1, -1.2, 1.2);
+    }
     press = null;
     canvas.style.cursor = "grab";
     if (!tap) return;
@@ -2069,7 +2404,10 @@ export function createRack(
   };
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
-  canvas.addEventListener("pointerleave", () => !press && hover(null));
+  canvas.addEventListener("pointerleave", () => {
+    leanTo.x = leanTo.y = 0;
+    if (!press) hover(null);
+  });
 
   return {
     open(on) {
@@ -2079,8 +2417,10 @@ export function createRack(
       if (name && !units.get(name)?.pivot.visible) name = null;
       if (name === selected) return;
       selected = name;
-      turn.unit = turn.unitAt = 0;
-      turn.pitch = turn.pitchAt = 0;
+      turn.unit = turn.pitch = 0;
+      turn.unitAt = name && !options.reduced ? -0.9 : 0;
+      turn.pitchAt = 0;
+      speed.unitAt = speed.pitchAt = 0;
       hover(null);
       peeked = null;
       if (name) {
@@ -2094,8 +2434,16 @@ export function createRack(
       }
     },
     setRack,
-    setOff(names) {
+    night(on) {
+      if (on === dark) return;
+      dark = on;
+      scene.environmentIntensity = on ? 0.42 : 1.3;
+      contact.visible = !on;
+      lit.visible = bar.visible = on;
       still = 0;
+    },
+    setOff(names) {
+      refresh();
       off.clear();
       names.forEach((name) => off.add(name));
     },

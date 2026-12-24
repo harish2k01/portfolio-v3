@@ -50,6 +50,9 @@ const { open = false } = Astro.props;
     object-fit: contain;
     transition: opacity 0.15s;
   }
+  :global([data-theme="night"]) .rack-stage:not([data-ready="flat"]) img {
+    opacity: 0;
+  }
   canvas {
     opacity: 0;
     transition: opacity 0.4s 0.1s;
@@ -68,7 +71,7 @@ const { open = false } = Astro.props;
     padding: 6px 12px;
     border-radius: 7px;
     background: var(--ink);
-    color: #fff;
+    color: var(--on-ink);
     font-size: 0.92rem;
     line-height: 1.35;
     white-space: nowrap;
@@ -106,15 +109,19 @@ const { open = false } = Astro.props;
     text-align: center;
     pointer-events: none;
   }
+  .note[data-tell] {
+    color: var(--ink);
+    font-weight: 500;
+  }
   .put-back {
     position: absolute;
-    top: 14px;
+    bottom: 42px;
     left: 50%;
     min-height: 44px;
     padding: 0 18px;
     border: 1px solid var(--line-strong);
     border-radius: 8px;
-    background: #fff;
+    background: var(--raised);
     font-weight: 500;
     transform: translateX(-50%);
   }

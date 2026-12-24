@@ -283,12 +283,12 @@ const bars = [38, 62, 50, 84, 70, 96, 78];
     font-family: var(--sans);
   }
   .box {
-    fill: #fff;
+    fill: var(--raised);
     stroke: var(--ink);
     stroke-width: 1.5;
   }
   .solid {
-    fill: var(--ink);
+    fill: var(--card);
   }
   .soft {
     fill: var(--paper);
@@ -326,7 +326,7 @@ const bars = [38, 62, 50, 84, 70, 96, 78];
     }
   }
   .dot {
-    fill: #fff;
+    fill: var(--raised);
     stroke: var(--ink);
     stroke-width: 1.6;
   }
@@ -337,7 +337,7 @@ const bars = [38, 62, 50, 84, 70, 96, 78];
     fill: var(--red);
   }
   .bar {
-    fill: #c9cdd0;
+    fill: var(--line-strong);
   }
   .hot {
     fill: var(--red);
@@ -379,6 +379,10 @@ const bars = [38, 62, 50, 84, 70, 96, 78];
     fill: #f4c766;
   }
   .picked {
-    fill: var(--ink);
+    fill: #17181a;
+  }
+  :global([data-theme="night"]) .solid {
+    fill: #050506;
+    stroke: var(--line-strong);
   }
 </style>
