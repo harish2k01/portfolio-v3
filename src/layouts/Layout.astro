@@ -283,12 +283,13 @@ const nav = [
       function refreshCurrent() {
         const last = sections[sections.length - 1];
         if (last && atPageEnd()) markCurrent(last.id);
-        else if (bandSection) markCurrent(bandSection);
+        else if (last) markCurrent(bandSection);
       }
       const observer = new IntersectionObserver(
         (entries) => {
           for (const entry of entries)
             if (entry.isIntersecting) bandSection = entry.target.id;
+            else if (bandSection === entry.target.id) bandSection = "";
           refreshCurrent();
         },
         { rootMargin: "-15% 0px -65% 0px" },

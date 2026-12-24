@@ -1455,16 +1455,18 @@ export function createRack(
   {
     const g = pool.getContext("2d")!,
       f = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    f.addColorStop(0, "rgba(255,160,70,0.6)");
-    f.addColorStop(0.45, "rgba(255,140,50,0.2)");
-    f.addColorStop(1, "rgba(255,130,40,0)");
+    // A bell curve, so that the light has no visible outline.
+    for (let r = 0; r <= 1.001; r += 0.05) {
+      const a = 0.6 * Math.exp(-5 * r * r) * (1 - r ** 4);
+      f.addColorStop(Math.min(1, r), `rgba(255,150,60,${a.toFixed(4)})`);
+    }
     g.fillStyle = f;
     g.fillRect(0, 0, 256, 256);
   }
   const poolMap = new CanvasTexture(pool);
   poolMap.colorSpace = SRGBColorSpace;
   const lit = new Mesh(
-    new PlaneGeometry(W * 2.4, D * 2),
+    new PlaneGeometry(W * 2.3, D * 1.8),
     new MeshBasicMaterial({
       map: poolMap,
       transparent: true,
@@ -1513,6 +1515,8 @@ export function createRack(
 
   // ---- Live state
   const down = new Set<string>();
+  /** How hard each machine is working right now, 0 to 1. */
+  const busy = new Map<string, number>();
   const extras: string[] = [];
   function blank(slot: number, x: number) {
     const g = new Group();
@@ -1557,7 +1561,10 @@ export function createRack(
       (name) => (units.get(name)!.pivot.visible = names.has(name)),
     );
     down.clear();
-    boxes.forEach((m) => !m.up && down.add(shownName(m.name)));
+    boxes.forEach((m) => {
+      if (!m.up) down.add(shownName(m.name));
+      busy.set(shownName(m.name), (m.cpuPercent ?? 15) / 100);
+    });
     const nodes = rack.machines.filter((m) => m.kind === "node");
     status = {
       live,
@@ -1897,7 +1904,7 @@ export function createRack(
       u.out = !bay
         ? slide
         : bay.reach
-          ? bay.reach * slide + u.nudge * 2.5 + u.pop * 11
+          ? bay.reach * slide + u.nudge * 2.5 + u.pop * (dark ? 4 : 11)
           : u.nudge * 1.2 + u.pop * 8;
       if (bay)
         bay.group.position.z =
@@ -1994,8 +2001,10 @@ export function createRack(
         down.has(pulse.name) ||
         cable.material.opacity < 1;
       if (pulse.t > 1.03 || quiet) {
-        pulse.time = 1.5 + Math.random() * 0.9;
-        pulse.t = -(0.3 + Math.random() * 2.6) / pulse.time;
+        // The busier the machine, the more its cable has to carry.
+        const load = Math.sqrt(busy.get(pulse.name) ?? 0.15);
+        pulse.time = 2 - load * 0.7 + Math.random() * 0.6;
+        pulse.t = -((0.2 + Math.random() * 4) * (1.15 - load)) / pulse.time;
         pulse.back = Math.random() < 0.4;
       }
       pulse.mesh.visible = !quiet && pulse.t > 0 && pulse.t < 1;
@@ -2014,8 +2023,10 @@ export function createRack(
       ease(1.4),
       0.003,
     );
-    spin.rotation.y -= dt * 9 * blow;
-    fans.forEach((f) => (f.rotation.z -= dt * 7 * blow));
+    // They also work harder when the machine does.
+    const heat = 0.75 + (busy.get("pve") ?? 0.15) * 1.6;
+    spin.rotation.y -= dt * 9 * blow * heat;
+    fans.forEach((f) => (f.rotation.z -= dt * 7 * blow * heat));
     (glow.material as MeshStandardMaterial).emissiveIntensity = power;
     if (minute !== clock()) paintPhone();
 

@@ -100,6 +100,11 @@ const day = (date: string) =>
     border-radius: 10px;
     background: var(--panel);
   }
+  /* A dark cover on a dark page keeps an edge. */
+  :global([data-theme="night"]) .art {
+    outline: 1px solid var(--line-strong);
+    outline-offset: -1px;
+  }
   .art :global(img) {
     width: 100%;
     height: 100%;

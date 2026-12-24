@@ -340,7 +340,7 @@ const years =
     grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
     gap: 20px;
     align-items: center;
-    min-height: min(800px, calc(100svh - 72px));
+    min-height: min(50rem, calc(100svh - 72px));
     padding-block: 12px 48px;
   }
   .eyebrow {
@@ -361,6 +361,9 @@ const years =
     background: var(--good);
   }
   @media (max-width: 480px) {
+    .actions .button {
+      width: 100%;
+    }
     .eyebrow {
       gap: 10px;
       font-size: 0.72rem;
@@ -396,7 +399,7 @@ const years =
     margin-top: 32px;
   }
   .stage-box {
-    height: min(660px, calc(100svh - 190px));
+    height: min(41.25rem, calc(100svh - 190px));
     min-height: 400px;
   }
   .hero .live {
@@ -407,7 +410,7 @@ const years =
   }
   .about {
     display: grid;
-    grid-template-columns: minmax(0, 300px) minmax(0, 1fr);
+    grid-template-columns: minmax(0, 18.75rem) minmax(0, 1fr);
     gap: clamp(28px, 6vw, 88px);
     align-items: center;
     padding-top: clamp(28px, 4vw, 56px);
@@ -629,7 +632,7 @@ const years =
   }
   .skills > div {
     display: grid;
-    grid-template-columns: minmax(200px, 300px) 1fr;
+    grid-template-columns: minmax(200px, 18.75rem) 1fr;
     gap: 12px 32px;
     padding-block: 22px;
     border-top: 1px solid var(--line);

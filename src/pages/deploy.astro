@@ -524,7 +524,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
   .scene {
     position: relative;
     display: grid;
-    grid-template-columns: minmax(200px, 250px) 190px minmax(0, 410px);
+    grid-template-columns: minmax(200px, 15.6rem) 11.9rem minmax(0, 25.6rem);
     gap: 26px clamp(36px, 5.6vw, 130px);
     align-items: center;
     justify-content: space-between;
@@ -684,6 +684,12 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
     align-items: start;
     min-height: 34px;
     margin-top: 8px;
+  }
+  .machines :global(.pods:empty::before) {
+    content: "nothing running";
+    color: var(--soft);
+    font-size: 0.95rem;
+    line-height: 34px;
   }
   .machines :global(.pods span) {
     padding: 4px 12px;
@@ -873,6 +879,10 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
     }
     .machines :global(.pods) {
       justify-content: center;
+    }
+    .machines :global(.pods:empty::before) {
+      content: "empty";
+      font-size: 0.85rem;
     }
     .machines :global(.pods span) {
       padding: 3px 8px;

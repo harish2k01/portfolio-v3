@@ -41,6 +41,18 @@ html {
   scroll-padding-top: 84px;
   -webkit-text-size-adjust: 100%;
 }
+/* Everything grows a little on large monitors, instead of staying small in
+   the middle. */
+@media (min-width: 1800px) and (min-height: 860px) {
+  html {
+    font-size: 112.5%;
+  }
+}
+@media (min-width: 2300px) and (min-height: 1100px) {
+  html {
+    font-size: 131.25%;
+  }
+}
 body {
   display: flex;
   flex-direction: column;
@@ -113,7 +125,7 @@ button {
   display: none !important;
 }
 .container {
-  width: min(1328px, 100%);
+  width: min(83rem, 100%);
   margin-inline: auto;
   padding-inline: var(--gutter);
 }
@@ -132,6 +144,12 @@ button {
   margin-bottom: clamp(28px, 4vw, 48px);
   padding-top: clamp(28px, 3vw, 40px);
   border-top: 1px solid var(--line);
+}
+@media (max-width: 700px) {
+  /* In narrow columns "pretty" leaves the last lines half empty. */
+  p {
+    text-wrap: wrap;
+  }
 }
 .lead {
   max-width: 56ch;

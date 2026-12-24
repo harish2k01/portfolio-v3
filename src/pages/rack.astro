@@ -457,7 +457,7 @@ const practice = [
 <style>
   .page {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 28.75rem);
     gap: 24px clamp(24px, 3vw, 48px);
     align-items: start;
     padding-bottom: 24px;
@@ -652,9 +652,12 @@ const practice = [
     margin-top: 36px;
   }
   .practice li {
-    display: grid;
-    align-content: start;
-    justify-items: start;
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .practice li a {
+    margin-top: auto;
   }
   .practice h3 {
     margin-top: 16px;

@@ -169,8 +169,8 @@ import tall from "../assets/film/tall.mp4";
     else if (down && !opened) corner.dataset.aside = "";
     if (up || down) lastY = scrollY;
   };
-  // This page has buttons where the car would stand.
-  if (location.pathname === "/deploy/") {
+  // These pages have buttons or readings where the car would stand.
+  if (["/deploy/", "/rack/"].includes(location.pathname)) {
     corner.dataset.shy = "1";
     if (small.matches) corner.dataset.aside = "";
   }
