@@ -164,7 +164,8 @@ import tall from "../assets/film/tall.mp4";
     const end = innerHeight + scrollY > document.body.scrollHeight - 60;
     const down = scrollY > lastY + 4,
       up = scrollY < lastY - 4;
-    if (!small.matches || end || (up && !corner.dataset.shy))
+    if (!small.matches) return;
+    if (end || (up && !corner.dataset.shy))
       corner.removeAttribute("data-aside");
     else if (down && !opened) corner.dataset.aside = "";
     if (up || down) lastY = scrollY;
@@ -173,6 +174,23 @@ import tall from "../assets/film/tall.mp4";
   if (["/deploy/", "/rack/"].includes(location.pathname)) {
     corner.dataset.shy = "1";
     if (small.matches) corner.dataset.aside = "";
+  }
+  // On larger screens it steps aside only when it would cover the readings.
+  const readings = document.querySelector("[data-clear]");
+  if (readings) {
+    const makeRoom = () => {
+      if (small.matches) return;
+      const box = readings.getBoundingClientRect(),
+        spot = corner.getBoundingClientRect();
+      const covers =
+        box.right > innerWidth - spot.width - 8 &&
+        box.bottom > spot.top + 24 &&
+        box.top < spot.bottom;
+      corner.toggleAttribute("data-aside", covers && !opened);
+    };
+    new ResizeObserver(makeRoom).observe(readings);
+    addEventListener("resize", makeRoom);
+    addEventListener("scroll", makeRoom, { passive: true });
   }
   addEventListener("scroll", park, { passive: true });
   addEventListener("keydown", (event) => {
@@ -276,13 +294,13 @@ import tall from "../assets/film/tall.mp4";
     border-radius: 14px;
     background: none;
   }
+  .corner {
+    transition: translate 0.5s cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  .corner[data-aside] {
+    translate: 68% 0;
+  }
   @media (max-width: 760px) {
-    .corner {
-      transition: translate 0.5s cubic-bezier(0.3, 0, 0.2, 1);
-    }
-    .corner[data-aside] {
-      translate: 68% 0;
-    }
     .corner > button {
       width: 172px;
       height: 101px;

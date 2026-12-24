@@ -56,6 +56,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { breathe, sendTextures } from "../warm";
 import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
+import { MASK, outline } from "./outline";
 import { pointQuickly } from "./pointing";
 import { realSize, tape } from "./surfaces";
 import { createTerminal } from "./terminal";
@@ -243,7 +244,7 @@ export function createRack(
     side.light.intensity = side.power * (dark ? 0.7 : 1);
     const wide = extent > 60;
     bulb.visible = dark;
-    bulb.intensity = wide ? LAMP.power : extent ** 2 * 26;
+    bulb.intensity = wide ? LAMP.power : extent ** 2 * 44;
     bulb.angle = wide ? 0.95 : 0.6;
     bulb.position.set(
       0,
@@ -938,6 +939,7 @@ export function createRack(
   phone.add(glow);
   // Charger with a lead each for the phone and the Pi.
   const leads = new Group();
+  leads.userData.soft = true;
   pi.add(leads);
   const brick = std("#e4e3df", 0.5, 0, 0.05);
   box(leads, 4.6, 3.6, 3.2, brick, 19, -1, -13, 0.4);
@@ -1577,6 +1579,7 @@ export function createRack(
     terminal.update(rack, live);
     paintPhone();
     shareLight();
+    outline(root);
   }
 
   root.children.forEach((child) => bake(child));
@@ -1701,6 +1704,8 @@ export function createRack(
     shaded = "";
     resize();
   }
+  // How many pictures the finished one is made of.
+  const SAMPLES = coarse ? 144 : 256;
   const sharp = new Vector3();
   let still = 0,
     rested = 0,
@@ -1734,8 +1739,8 @@ export function createRack(
       // so black plastic and steel keep their shape.
       const room = scene.environmentIntensity;
       if (dark) {
-        scene.environmentIntensity = room * 2.2;
-        side.light.intensity *= 2.6;
+        scene.environmentIntensity = room * 3.2;
+        side.light.intensity *= 3.4;
       } else {
         // The silver laptop and the white Pi need far less than the black ones.
         const extra =
@@ -1759,7 +1764,7 @@ export function createRack(
     const pass = (layer: number) => {
       pane.visible = false;
       scene.overrideMaterial = mask;
-      camera.layers.set(layer);
+      camera.layers.set(MASK + layer);
       renderer.render(scene, camera);
       scene.overrideMaterial = null;
       pane.visible = true;
@@ -1789,7 +1794,9 @@ export function createRack(
   };
   const setLayer = (u: Unit, layer: number) =>
     u.pivot.traverse((o) => {
-      if (!o.userData.reach) o.layers.set(layer + (o.userData.live ? 2 : 0));
+      if (o.userData.reach) return;
+      o.layers.set(layer + (o.userData.live ? 2 : 0));
+      if (o.userData.mask) o.layers.enable(MASK + layer);
     });
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
@@ -2096,7 +2103,7 @@ export function createRack(
     const moving = still < 5 || (ready > 0 && !count);
     // At rest only lights and fans move, and 60 pictures a second is plenty.
     rested += dt;
-    if (!moving && count >= 256 && !todo) {
+    if (!moving && count >= SAMPLES && !todo) {
       if (rested < (coarse || slow ? 0.03 : 0.0155)) return;
     }
     rested = 0;
@@ -2134,7 +2141,7 @@ export function createRack(
       picture(focus, 0);
       developer.keep();
     } else {
-      if (count < 256 || todo > 0) {
+      if (count < SAMPLES || todo > 0) {
         const n = ++count,
           { width: pw, height: ph } = developer.frame,
           [jx, jy] = sample(n + 13);
