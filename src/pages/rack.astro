@@ -1,0 +1,1029 @@
+---
+import Layout from "../layouts/Layout.astro";
+import RackStage from "../components/RackStage.astro";
+---
+
+<Layout
+  title="The rack — Harish Thangadurai"
+  description="A live 3D view of the homelab that hosts this website. Take a machine out, turn it around, or ship a change and watch GitOps roll it out."
+>
+  <div class="container page">
+    <div class="left">
+      <div class="stage"><RackStage open /></div>
+      <div class="terminal" data-terminal hidden>
+        <div
+          class="log"
+          data-d="log"
+          role="log"
+          aria-label="Terminal"
+          tabindex="0"
+        >
+        </div>
+        <table>
+          <caption
+            ><span>Pods</span><span data-d="ready" role="status"
+            ></span></caption
+          >
+          <thead
+            ><tr
+              ><th scope="col">Name</th><th scope="col">Version</th><th
+                scope="col">Status</th
+              ><th scope="col">Node</th></tr
+            ></thead
+          >
+          <tbody data-d="pods"></tbody>
+        </table>
+      </div>
+    </div>
+    <div class="side">
+      <header>
+        <h1>The rack</h1>
+        <p class="live" data-live>
+          <span role="status">Checking on the cluster…</span>
+        </p>
+      </header>
+      <div class="modes" role="group" aria-label="What to look at">
+        <button type="button" data-mode="machines" aria-pressed="true"
+          >Machines</button
+        >
+        <button type="button" data-mode="deploy" aria-pressed="false"
+          >Ship a change</button
+        >
+      </div>
+
+      <section data-view="machines" aria-label="Machines">
+        <ul class="roster" data-roster></ul>
+        <article class="machine" data-machine hidden>
+          <button type="button" class="text-link" data-all>All machines</button>
+          <h2 tabindex="-1" data-m="title"></h2>
+          <p class="soft" data-m="model"></p>
+          <p data-m="story"></p>
+          <div class="glance" data-m="glance" hidden>
+            <span class="ring" aria-hidden="true"></span>
+            <div>
+              <b data-m="glance-state"></b>
+              <span data-m="glance-text"></span>
+            </div>
+            <time data-m="clock"></time>
+          </div>
+          <div data-m="meters"></div>
+          <dl class="facts" data-m="facts"></dl>
+          <div data-m="guests" hidden>
+            <h3>Running inside</h3>
+            <ul class="roster"></ul>
+          </div>
+        </article>
+      </section>
+
+      <section data-view="deploy" aria-label="Ship a change" hidden>
+        <p>
+          Git holds the plan. Argo CD keeps the cluster matching it. Pick
+          something to do and watch the rack.
+        </p>
+        <div class="compare">
+          <div><span>Git says</span><b data-d="git"></b></div>
+          <div class="sync" data-d="sync"></div>
+          <div><span>The cluster has</span><b data-d="cluster"></b></div>
+        </div>
+        <div class="acts">
+          <button type="button" data-act="release"
+            ><b>Release a new version</b><span>Commit it and push</span></button
+          >
+          <button type="button" data-act="broken"
+            ><b>Release a broken one</b><span>Then undo it</span></button
+          >
+          <button type="button" data-act="scale"
+            ><b>Run more copies</b><span>Change a number in Git</span></button
+          >
+          <button type="button" data-act="hand"
+            ><b>Go around Git</b><span>Change the cluster by hand</span></button
+          >
+          <button type="button" data-act="delete"
+            ><b>Delete a pod</b><span>See who notices</span></button
+          >
+          <button type="button" data-act="plug"
+            ><b>Pull a plug</b><span>Lose a whole machine</span></button
+          >
+        </div>
+        <p class="soft small">
+          This part is a simulation in your browser. The real cluster won’t
+          notice a thing.
+        </p>
+      </section>
+    </div>
+  </div>
+</Layout>
+
+<script>
+  import { mountRack } from "../scripts/rack/view";
+  import {
+    ago,
+    fetchRack,
+    lastKnown,
+    signalOf,
+    type Machine,
+  } from "../lib/rack";
+  import { GitOps } from "../lib/gitops";
+  import { fixtures, noteFor, roleFor } from "../data/machines";
+  import { shownName } from "../lib/names";
+
+  const $ = <T extends HTMLElement>(s: string) => document.querySelector<T>(s)!;
+  const m = (name: string) => $(`[data-m="${name}"]`);
+  const d = (name: string) => $(`[data-d="${name}"]`);
+  const el = (tag: string, text = "", cls = "") => {
+    const node = document.createElement(tag);
+    node.textContent = text;
+    if (cls) node.className = cls;
+    return node;
+  };
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  const dev = import.meta.env.DEV
+    ? new URLSearchParams(location.search).get("scenario")
+    : null;
+
+  let rack = lastKnown;
+  let live = false;
+  let showing: string | null = null;
+  let mode: "machines" | "deploy" = "machines";
+
+  const find = (name: string): Machine | undefined =>
+    fixtures.includes(name)
+      ? { name, kind: "board", role: "", up: true }
+      : rack.machines.find((machine) => shownName(machine.name) === name);
+  const hosts = () =>
+    new Set(rack.machines.filter((x) => x.kind === "host").map((x) => x.name));
+  /** Virtual machines live inside the box that runs them. */
+  const boxOf = (name: string) => {
+    const machine = find(name);
+    return machine?.host && machine.kind !== "host" && hosts().has(machine.host)
+      ? shownName(machine.host)
+      : name;
+  };
+  const role = (name: string) => roleFor(find(name)?.role ?? "", name);
+
+  const view = mountRack($("[data-rack]"), {
+    open: true,
+    roleOf: role,
+    onSelect(name) {
+      if (name && mode === "deploy") setMode("machines");
+      if (!name) show(null);
+      else if (!showing || boxOf(showing) !== name) show(name);
+    },
+  });
+
+  // ---- Machines
+  function row(name: string) {
+    const item = el("li");
+    const button = el("button") as HTMLButtonElement;
+    button.type = "button";
+    button.dataset.name = name;
+    button.append(
+      el("b", noteFor(name).title),
+      el("span", find(name)?.up ? role(name) : "Down right now"),
+    );
+    item.append(button);
+    return item;
+  }
+  function drawRoster() {
+    const rank = (x: Machine) =>
+      x.role === "Control plane"
+        ? 0
+        : x.kind === "node"
+          ? 1
+          : x.kind === "host"
+            ? 2
+            : 3;
+    const boxes = rack.machines
+      .filter((x) => boxOf(shownName(x.name)) === shownName(x.name))
+      .sort((a, b) => rank(a) - rank(b) || a.name.localeCompare(b.name))
+      .map((x) => shownName(x.name));
+    // Rebuilding the list would drop keyboard focus, so put it back.
+    const roster = $("[data-roster]");
+    const focused = roster.contains(document.activeElement)
+      ? (document.activeElement as HTMLElement).dataset.name
+      : null;
+    roster.replaceChildren(...[...boxes, ...fixtures].map(row));
+    if (focused)
+      roster
+        .querySelector<HTMLElement>(`[data-name="${focused}"]`)
+        ?.focus({ preventScroll: true });
+  }
+  function meter(label: string, value: number, detail: string) {
+    const box = el("div", "", "meter");
+    const head = el("p");
+    head.append(el("b", label), el("span", detail), el("em", `${value}%`));
+    const track = el("div", "", "track");
+    const fill = el("i");
+    fill.style.width = `${value}%`;
+    track.append(fill);
+    box.append(head, track);
+    return box;
+  }
+  function drawMachine() {
+    const machine = showing && find(showing);
+    if (!machine || !showing) return;
+    const note = noteFor(showing);
+    m("title").textContent = note.title;
+    const inside = boxOf(showing) !== showing;
+    m("model").textContent = [
+      role(showing),
+      inside ? `inside ${boxOf(showing)}` : note.model,
+    ]
+      .filter(Boolean)
+      .filter((text, i, all) => all.indexOf(text) === i)
+      .join(", ");
+    m("story").textContent = note.story;
+    const meters: HTMLElement[] = [];
+    const facts: [string, string][] = [];
+    if (!machine.up) facts.push(["Status", "Down right now"]);
+    const cores = machine.cores ? `${machine.cores} threads` : "";
+    const memory = machine.memoryGiB ? `${machine.memoryGiB} GB` : "";
+    if (live && machine.up) {
+      if (machine.cpuPercent !== undefined)
+        meters.push(meter("CPU", machine.cpuPercent, cores));
+      if (machine.memoryPercent !== undefined)
+        meters.push(meter("Memory", machine.memoryPercent, memory));
+      if (machine.pods !== undefined)
+        facts.push(["Pods running", String(machine.pods)]);
+      if (machine.uptimeDays !== undefined)
+        facts.push([
+          "Up for",
+          machine.uptimeDays === 1 ? "1 day" : `${machine.uptimeDays} days`,
+        ]);
+    } else {
+      if (cores) facts.push(["CPU", cores]);
+      if (memory) facts.push(["Memory", memory]);
+    }
+    m("meters").replaceChildren(...meters);
+    m("facts").replaceChildren(
+      ...facts.map(([term, value]) => {
+        const line = el("div");
+        line.append(el("dt", term), el("dd", value));
+        return line;
+      }),
+    );
+    const guests = rack.machines.filter(
+      (x) =>
+        machine.kind === "host" && x !== machine && x.host === machine.name,
+    );
+    m("guests").hidden = !guests.length;
+    m("guests")
+      .querySelector("ul")!
+      .replaceChildren(...guests.map((x) => row(shownName(x.name))));
+    drawGlance();
+  }
+  function drawGlance() {
+    const box = m("glance");
+    box.hidden = showing !== "phone";
+    if (box.hidden) return;
+    const nodes = rack.machines.filter((x) => x.kind === "node");
+    const up = nodes.filter((x) => x.up).length;
+    box.dataset.state = live ? rack.state : "offline";
+    m("glance-state").textContent = !live
+      ? "No signal"
+      : rack.state === "healthy"
+        ? "All healthy"
+        : "Needs a look";
+    m("glance-text").textContent = live
+      ? `${up} of ${nodes.length} nodes ready, ${nodes.reduce((sum, x) => sum + (x.pods ?? 0), 0)} pods running`
+      : "The last readings are too old to trust";
+    m("clock").textContent = new Date().toLocaleTimeString("en-GB", {
+      hour: "2-digit",
+      minute: "2-digit",
+      timeZone: "Asia/Kolkata",
+    });
+  }
+  function show(name: string | null, focus = false) {
+    const before = showing;
+    showing = name && find(name) ? name : null;
+    $("[data-machine]").hidden = !showing;
+    $("[data-roster]").hidden = !!showing;
+    history.replaceState(
+      null,
+      "",
+      showing ? `#${showing}` : location.pathname + location.search,
+    );
+    if (showing) drawMachine();
+    const box = showing && boxOf(showing);
+    if (view.selected !== box) view.select(box);
+    if (!focus) return;
+    if (showing) m("title").focus({ preventScroll: true });
+    else
+      $("[data-roster]")
+        .querySelector<HTMLElement>(`[data-name="${before && boxOf(before)}"]`)
+        ?.focus({ preventScroll: true });
+  }
+  $('[data-view="machines"]').addEventListener("click", (event) => {
+    const button = (event.target as Element).closest("button");
+    if (button?.dataset.name) show(button.dataset.name, true);
+    else if (button?.hasAttribute("data-all")) show(null, true);
+    else return;
+    // On a phone the rack is above the list, so bring it back into view.
+    if (matchMedia("(max-width: 1000px)").matches)
+      $(".stage").scrollIntoView({
+        behavior: reduced ? "auto" : "smooth",
+        block: "start",
+      });
+  });
+  setInterval(drawGlance, 1000);
+
+  // ---- Shipping a change
+  const workersOf = () =>
+    rack.machines
+      .filter((x) => x.kind === "node" && x.up && x.role !== "Control plane")
+      .map((x) => x.name);
+  let ops = new GitOps(workersOf());
+  let offline: string | null = null;
+  let typing = false;
+  let drawn = "";
+  const log = d("log");
+  const hash = (n: number, size: number) =>
+    ((n * 2654435761) >>> 0).toString(36).padStart(7, "x").slice(-size);
+  const podName = (pod: { id: number; image: number }) =>
+    `site-${hash(pod.image + 90, 4)}-${hash(pod.id + 7, 5)}`;
+  const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
+
+  function print(text: string, tone = "") {
+    log.append(el("p", text, tone));
+    while (log.children.length > 60) log.firstElementChild!.remove();
+    log.scrollTop = log.scrollHeight;
+  }
+  const wait = (ms: number) => new Promise((done) => setTimeout(done, ms));
+  async function type(command: string) {
+    const line = el("p", "", "command");
+    log.append(line);
+    if (reduced) line.textContent = command;
+    else
+      for (const letter of command) {
+        line.textContent += letter;
+        log.scrollTop = log.scrollHeight;
+        await wait(16);
+      }
+    log.scrollTop = log.scrollHeight;
+    if (!reduced) await wait(160);
+  }
+  async function run(commands: [string, string?][], then: () => void) {
+    if (typing) return;
+    typing = true;
+    drawDeploy();
+    for (const [command, answer] of commands) {
+      await type(command);
+      if (answer) print(answer);
+    }
+    typing = false;
+    then();
+    drawn = "";
+  }
+  const push: [string, string] = ["git push", "main -> main"];
+
+  const acts: Record<string, () => void> = {
+    release() {
+      const next = ops.git.version;
+      void run([[`git commit -am "Release a new version"`], push], () => {
+        ops.release();
+        print(`Git now says v${ops.git.version}, not v${next}.`, "note");
+      });
+    },
+    broken() {
+      if (ops.stuck)
+        void run([["git revert --no-edit HEAD"], push], () => ops.revert());
+      else
+        void run([[`git commit -am "Quick fix, no need to test"`], push], () =>
+          ops.release(true),
+        );
+    },
+    scale() {
+      const from = ops.git.copies;
+      const to = from >= 4 ? 2 : from + 1;
+      void run(
+        [
+          [`sed -i "s/replicas: ${from}/replicas: ${to}/" site.yaml`],
+          [`git commit -am "Run ${copies(to)}"`],
+          push,
+        ],
+        () => ops.scale(to),
+      );
+    },
+    hand() {
+      void run(
+        [
+          [
+            "kubectl scale deployment/site --replicas=5",
+            "deployment.apps/site scaled",
+          ],
+        ],
+        () => ops.byHand(5),
+      );
+    },
+    delete() {
+      const pod = ops.cluster.pods.find((x) => x.phase === "ready");
+      if (!pod) return;
+      const name = podName(pod);
+      void run([[`kubectl delete pod ${name}`, `pod "${name}" deleted`]], () =>
+        ops.cluster.delete(pod.id),
+      );
+    },
+    plug() {
+      if (offline) {
+        ops.cluster.plug(offline);
+        print(`${offline} has power again and is ready for work.`, "good");
+        offline = null;
+      } else {
+        const real = ops.cluster.workers.filter((name) => boxOf(name) === name);
+        offline =
+          ops.cluster.pods.find(
+            (x) => x.phase === "ready" && real.includes(x.node ?? ""),
+          )?.node ??
+          real[0] ??
+          null;
+        if (!offline) return;
+        ops.cluster.unplug(offline);
+        print(`Somebody pulled the plug on ${offline}.`, "bad");
+      }
+      drawn = "";
+    },
+  };
+  $(".acts").addEventListener("click", (event) => {
+    const button = (event.target as Element).closest("button");
+    if (button) acts[button.dataset.act!]();
+  });
+
+  const STATUS = {
+    pending: "Starting",
+    ready: "Running",
+    failing: "CrashLoopBackOff",
+    terminating: "Terminating",
+  };
+  function drawDeploy() {
+    const { cluster, git } = ops;
+    d("git").textContent = `v${git.version}, ${copies(git.copies)}`;
+    const ready = cluster.pods.filter((x) => x.phase === "ready");
+    const versions = [...new Set(ready.map((x) => x.image))].sort(
+      (a, b) => a - b,
+    );
+    d("cluster").textContent = ready.length
+      ? `${versions.map((x) => `v${x}`).join(" and ")}, ${copies(ready.length)}`
+      : "nothing running";
+    d("sync").textContent = ops.stuck ? "Degraded" : ops.sync;
+    d("sync").dataset.state = ops.stuck ? "bad" : ops.sync;
+    d("ready").textContent = ready.length
+      ? "Site is online"
+      : "Site is offline";
+    d("ready").dataset.state = ready.length ? "good" : "bad";
+    d("pods").replaceChildren(
+      ...cluster.pods.map((pod) => {
+        const line = el("tr");
+        line.dataset.phase = pod.phase;
+        line.append(
+          el("td", podName(pod)),
+          el("td", `v${pod.image}`),
+          el("td", pod.node ? STATUS[pod.phase] : "No room"),
+          el("td", pod.node ?? "none"),
+        );
+        return line;
+      }),
+    );
+    const act = (name: string) =>
+      $<HTMLButtonElement>(`.acts [data-act="${name}"]`);
+    const label = (name: string, title: string, text: string) => {
+      act(name).querySelector("b")!.textContent = title;
+      act(name).querySelector("span")!.textContent = text;
+    };
+    const free = !typing && ops.idle;
+    act("release").disabled =
+      act("scale").disabled =
+      act("hand").disabled =
+        !free;
+    act("broken").disabled = typing || !(ops.idle || ops.stuck);
+    act("delete").disabled = typing || !ready.length;
+    if (ops.stuck) label("broken", "Undo the bad release", "git revert");
+    else label("broken", "Release a broken one", "Then undo it");
+    if (git.copies >= 4)
+      label("scale", "Go back to 2 copies", "Change a number in Git");
+    else label("scale", "Run more copies", "Change a number in Git");
+    if (offline) label("plug", "Plug it back in", `${offline} is dark`);
+    else label("plug", "Pull a plug", "Lose a whole machine");
+
+    // The same state, pinned on the rack.
+    if (mode !== "deploy") return;
+    const groups = new Map<string, { text: string[]; tone: string }>();
+    for (const pod of cluster.pods) {
+      if (!pod.node || pod.phase === "terminating") continue;
+      const at = boxOf(shownName(pod.node));
+      const group = groups.get(at) ?? { text: [], tone: "ready" };
+      group.text.push(`v${pod.image}`);
+      if (pod.phase === "failing") group.tone = "bad";
+      else if (pod.phase === "pending" && group.tone !== "bad")
+        group.tone = "busy";
+      groups.set(at, group);
+    }
+    if (offline)
+      groups.set(shownName(offline), { text: ["no power"], tone: "bad" });
+    view.tags(
+      [...groups].map(([at, { text, tone }]) => ({
+        at,
+        text: text.join(" "),
+        tone,
+      })),
+    );
+    view.model?.setOff(new Set(offline ? [shownName(offline)] : []));
+  }
+  function announce() {
+    for (const event of ops.events.splice(0)) {
+      if (event === "drift")
+        print("Argo CD: the cluster doesn’t match Git.", "warn");
+      else if (event === "applied")
+        print("Argo CD: applying what Git says.", "note");
+      else print("Argo CD: synced and healthy.", "good");
+    }
+    for (const event of ops.cluster.events.splice(0)) {
+      if (event.type === "created" && event.pod.node)
+        view.model?.send(boxOf(shownName(event.pod.node)));
+      else if (event.type === "created")
+        print("No machine has room. The new pod waits.", "warn");
+      else if (event.type === "failing")
+        print(
+          `v${event.pod.image} keeps crashing. The old version stays online.`,
+          "bad",
+        );
+      else if (event.type === "down")
+        print("The site is offline. Kubernetes is rebuilding it.", "bad");
+      else if (event.type === "up")
+        print(
+          `Back online after ${(event.downtime / 1000).toFixed(1)} seconds.`,
+          "good",
+        );
+    }
+  }
+  let last = performance.now();
+  setInterval(() => {
+    const now = performance.now();
+    const passed = Math.min(250, now - last);
+    last = now;
+    if (mode !== "deploy") return;
+    ops.tick(passed * 0.8);
+    announce();
+    const state = JSON.stringify([
+      ops.cluster.pods.map((x) => [x.id, x.phase, x.node]),
+      ops.git,
+      ops.sync,
+      offline,
+      typing,
+    ]);
+    if (state === drawn) return;
+    drawn = state;
+    drawDeploy();
+  }, 80);
+
+  function setMode(next: typeof mode) {
+    if (next === mode) return;
+    mode = next;
+    document
+      .querySelectorAll<HTMLElement>("[data-mode]")
+      .forEach((button) =>
+        button.setAttribute(
+          "aria-pressed",
+          String(button.dataset.mode === mode),
+        ),
+      );
+    document
+      .querySelectorAll<HTMLElement>("[data-view]")
+      .forEach((section) => (section.hidden = section.dataset.view !== mode));
+    $("[data-terminal]").hidden = mode !== "deploy";
+    $(".left").toggleAttribute("data-deploy", mode === "deploy");
+    if (mode === "deploy") {
+      show(null);
+      view.model?.open(true);
+      if (!log.children.length)
+        print("Connected to a pretend cluster. Pick an option above.", "note");
+      drawn = "";
+    } else {
+      view.tags([]);
+      view.model?.setOff(new Set());
+    }
+  }
+  $(".modes").addEventListener("click", (event) => {
+    const next = (event.target as Element).closest("button")?.dataset.mode;
+    if (next) setMode(next as typeof mode);
+  });
+
+  // ---- Live readings
+  let received = false;
+  async function load() {
+    const next = dev
+      ? (await import("../scripts/rack/scenarios")).scenario(dev)
+      : await fetchRack();
+    if (next) {
+      rack = next;
+      received = true;
+    }
+    const signal = received ? signalOf(rack) : "offline";
+    live = signal === "live";
+    const nodes = rack.machines.filter((x) => x.kind === "node");
+    $("[data-live]").dataset.state = live ? rack.state : "offline";
+    $("[data-live] span").textContent = live
+      ? `Live: ${nodes.filter((x) => x.up).length} of ${nodes.length} nodes ready${rack.lastSync ? `, last change ${ago(rack.lastSync)}` : ""}`
+      : signal === "stale"
+        ? `No news since ${ago(rack.time)}`
+        : "No live readings at the moment";
+    if (
+      workersOf().join() !== ops.cluster.workers.join() &&
+      workersOf().length
+    ) {
+      ops = new GitOps(workersOf());
+      offline = null;
+      drawn = "";
+    }
+    view.update(rack, live);
+    drawRoster();
+    if (showing && !find(showing)) show(null);
+    else drawMachine();
+  }
+  const fromHash = () => {
+    const name = decodeURIComponent(location.hash.slice(1));
+    if (name === "deploy") setMode("deploy");
+    else if (name && find(name)) {
+      setMode("machines");
+      show(name);
+    }
+  };
+  drawRoster();
+  void load().then(fromHash);
+  addEventListener("hashchange", fromHash);
+  setInterval(() => !document.hidden && void load(), 30_000);
+</script>
+
+<style>
+  .page {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(380px, 460px);
+    gap: 24px clamp(24px, 3vw, 48px);
+    align-items: start;
+    padding-bottom: 24px;
+  }
+  .left {
+    position: sticky;
+    top: 72px;
+  }
+  .stage {
+    height: calc(100svh - 84px);
+    min-height: 440px;
+    margin-inline: calc(var(--gutter) * -1) -12px;
+    scroll-margin-top: 72px;
+  }
+  .side {
+    padding-top: 28px;
+  }
+  h1 {
+    font-size: 2.6rem;
+  }
+  header .live {
+    margin-top: 10px;
+    color: var(--soft);
+  }
+  .modes {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 4px;
+    margin: 24px 0;
+    padding: 4px;
+    border-radius: 10px;
+    background: #e4e6e8;
+  }
+  .modes button {
+    min-height: 44px;
+    border: 0;
+    border-radius: 7px;
+    background: none;
+    font-weight: 500;
+  }
+  .modes [aria-pressed="true"] {
+    background: #fff;
+    box-shadow: 0 1px 3px rgb(20 24 30 / 0.14);
+  }
+  .soft {
+    color: var(--soft);
+  }
+  .small {
+    margin-top: 14px;
+    font-size: 0.95rem;
+  }
+  .roster :global(button) {
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: space-between;
+    width: 100%;
+    min-height: 54px;
+    padding: 0 12px;
+    border: 0;
+    border-top: 1px solid var(--line);
+    background: none;
+    text-align: left;
+  }
+  .roster :global(li:last-child button) {
+    border-bottom: 1px solid var(--line);
+  }
+  .roster :global(button:hover) {
+    background: #fff;
+  }
+  .roster :global(b) {
+    font-weight: 600;
+  }
+  .roster :global(span) {
+    color: var(--soft);
+  }
+  .machine > .text-link {
+    min-height: 44px;
+    padding-inline: 0;
+    border: 0;
+    background: none;
+  }
+  .machine h2 {
+    margin-top: 6px;
+    outline: none;
+  }
+  .machine p {
+    margin-top: 10px;
+  }
+  .machine h3 {
+    margin: 30px 0 12px;
+    font-size: 1.1rem;
+  }
+  .side :global(.meter) {
+    margin-top: 22px;
+  }
+  .side :global(.meter p) {
+    display: flex;
+    gap: 10px;
+    margin: 0;
+  }
+  .side :global(.meter b) {
+    font-weight: 600;
+  }
+  .side :global(.meter span) {
+    flex: 1;
+    color: var(--soft);
+  }
+  .side :global(.meter em) {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+  }
+  .side :global(.track) {
+    height: 8px;
+    margin-top: 8px;
+    overflow: hidden;
+    border-radius: 4px;
+    background: #dcdfe1;
+  }
+  .side :global(.track i) {
+    display: block;
+    height: 100%;
+    border-radius: 4px;
+    background: var(--ink);
+    transition: width 0.6s;
+  }
+  .facts {
+    margin-top: 24px;
+  }
+  .facts :global(div) {
+    display: flex;
+    justify-content: space-between;
+    padding-block: 12px;
+    border-top: 1px solid var(--line);
+  }
+  .facts :global(dt) {
+    color: var(--soft);
+  }
+  .facts :global(dd) {
+    font-variant-numeric: tabular-nums;
+  }
+  .glance {
+    display: flex;
+    gap: 18px;
+    align-items: center;
+    margin-top: 24px;
+    padding: 20px;
+    border-radius: 16px;
+    background: var(--ink);
+    color: #fff;
+  }
+  .glance > div {
+    display: grid;
+    flex: 1;
+    gap: 2px;
+  }
+  .glance b {
+    font-size: 1.15rem;
+    font-weight: 600;
+  }
+  .glance div span {
+    color: #b9bec3;
+    font-size: 0.95rem;
+    line-height: 1.35;
+  }
+  .glance time {
+    align-self: start;
+    font-variant-numeric: tabular-nums;
+  }
+  .ring {
+    flex: none;
+    width: 52px;
+    height: 52px;
+    border: 7px solid #6b7177;
+    border-radius: 50%;
+  }
+  .glance[data-state="healthy"] .ring {
+    border-color: #35c572;
+  }
+  .glance[data-state="degraded"] .ring {
+    border-color: #f0a63a;
+  }
+  .compare {
+    display: grid;
+    grid-template-columns: 1fr auto 1fr;
+    gap: 14px;
+    align-items: center;
+    margin-block: 22px;
+  }
+  .compare > div:last-child {
+    text-align: right;
+  }
+  .compare span {
+    display: block;
+    color: var(--soft);
+    font-size: 0.95rem;
+  }
+  .compare b {
+    font-weight: 600;
+  }
+  .sync {
+    padding: 4px 12px;
+    border-radius: 6px;
+    background: #dcf2e4;
+    color: #0e5c30;
+    font-size: 0.92rem;
+    font-weight: 500;
+  }
+  .sync[data-state="OutOfSync"],
+  .sync[data-state="Syncing"] {
+    background: #fbe8c4;
+    color: #6e4300;
+  }
+  .sync[data-state="bad"] {
+    background: #fbdcd8;
+    color: #8c1524;
+  }
+  .acts {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+  }
+  .acts button {
+    display: grid;
+    align-content: center;
+    min-height: 66px;
+    padding: 8px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: #fff;
+    line-height: 1.35;
+    text-align: left;
+  }
+  .acts button:hover:not(:disabled) {
+    border-color: var(--ink);
+  }
+  .acts button:disabled {
+    opacity: 0.45;
+    cursor: default;
+  }
+  .acts b {
+    font-weight: 600;
+  }
+  .acts span {
+    color: var(--soft);
+    font-size: 0.93rem;
+  }
+  .left[data-deploy] .stage {
+    height: calc(100svh - 354px);
+    min-height: 340px;
+  }
+  .terminal {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1.12fr);
+    overflow: hidden;
+    border-radius: 10px;
+    background: #141518;
+    color: #e9ebed;
+    font: 500 0.84rem/1.6 var(--mono);
+  }
+  .log {
+    height: 246px;
+    padding: 14px 16px;
+    overflow-y: auto;
+    scrollbar-color: #4a4e54 transparent;
+  }
+  .log:focus-visible {
+    outline-color: #fff;
+    outline-offset: -3px;
+  }
+  .log :global(p) {
+    color: #aeb4ba;
+    overflow-wrap: anywhere;
+  }
+  .log :global(.command) {
+    color: #fff;
+  }
+  .log :global(.command::before) {
+    content: "$ ";
+    color: #8c939a;
+  }
+  .log :global(.good) {
+    color: #6fdc9a;
+  }
+  .log :global(.warn) {
+    color: #f4c766;
+  }
+  .log :global(.bad) {
+    color: #ff9d8e;
+  }
+  table {
+    width: 100%;
+    border-left: 1px solid #33363b;
+    border-collapse: collapse;
+    display: block;
+    padding: 10px 8px 14px;
+  }
+  thead,
+  tbody,
+  caption {
+    display: block;
+  }
+  caption {
+    display: flex;
+    justify-content: space-between;
+    padding: 0 8px 6px;
+  }
+  caption [data-state="good"] {
+    color: #6fdc9a;
+  }
+  caption [data-state="bad"] {
+    color: #ff9d8e;
+  }
+  .terminal :global(tr) {
+    display: grid;
+    grid-template-columns: 1.55fr 0.75fr 1.55fr 0.8fr;
+    gap: 6px;
+    padding: 1px 8px;
+    border-radius: 3px;
+  }
+  .terminal :global(:is(th, td)) {
+    padding: 0;
+    overflow: hidden;
+    font-weight: 500;
+    text-align: left;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+  th {
+    color: #9aa1a8;
+  }
+  .terminal :global([data-phase="pending"]) {
+    color: #f4c766;
+  }
+  .terminal :global([data-phase="failing"]) {
+    color: #ff9d8e;
+  }
+  .terminal :global([data-phase="terminating"]) {
+    color: #8c939a;
+  }
+  @media (max-width: 1000px) {
+    .page {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .left {
+      display: contents;
+    }
+    .terminal {
+      order: 3;
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .log {
+      height: 200px;
+    }
+    table {
+      min-height: 200px;
+      border-top: 1px solid #33363b;
+      border-left: 0;
+    }
+    .left[data-deploy] .stage,
+    .stage {
+      height: min(108vw, 62svh);
+      min-height: 380px;
+      margin-inline: calc(var(--gutter) * -1);
+    }
+    .side {
+      padding-top: 0;
+    }
+  }
+</style>

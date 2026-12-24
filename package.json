@@ -17,13 +17,11 @@
     "prebuild": "node scripts/blog.mjs && node scripts/activity.mjs",
     "blog:refresh": "node scripts/blog.mjs --strict",
     "test:unit": "node --test tests/*.test.mjs",
-    "asset:delorean": "node scripts/render-delorean.mjs && node scripts/render-delorean.mjs --side",
     "asset:og": "node scripts/render-og.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
-    "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "@fontsource-variable/manrope": "5.3.0",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
     "astro": "7.3.5",
     "three": "^0.188.0"
   },

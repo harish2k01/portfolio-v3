@@ -1,0 +1,287 @@
+---
+import { versions } from "../data/versions";
+---
+
+<div class="corner" data-corner>
+  <div class="where" id="where" hidden>
+    <p>Where to?</p>
+    {
+      versions.map((v) => (
+        <a href={v.href} data-year={v.year}>
+          <b>{v.id}</b> <span>{v.text}</span> <i>{v.year}</i>
+        </a>
+      ))
+    }
+  </div>
+  <button
+    type="button"
+    aria-expanded="false"
+    aria-controls="where"
+    aria-label="Take the DeLorean to an older version of this site"
+  >
+    <canvas aria-hidden="true"></canvas>
+    <span>Older versions</span>
+  </button>
+</div>
+<div
+  class="trip"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Travelling to an older version of this site"
+  hidden
+>
+  <div class="flash" aria-hidden="true"></div>
+  <p class="speed" aria-hidden="true"><b>0</b> mph</p>
+  <p class="visually-hidden" role="status"></p>
+  <button type="button">Stay here</button>
+</div>
+
+<script>
+  const corner = document.querySelector<HTMLElement>("[data-corner]")!;
+  const button = corner.querySelector("button")!;
+  const canvas = corner.querySelector("canvas")!;
+  const menu = corner.querySelector<HTMLElement>(".where")!;
+  const trip = document.querySelector<HTMLElement>(".trip")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let car: Awaited<
+    ReturnType<typeof import("../scripts/car/corner").cornerCar>
+  > | null = null;
+  let stop: (() => void) | null = null;
+
+  // The page comes first: the car is fetched once the browser is idle.
+  const load = async () => {
+    try {
+      const { cornerCar } = await import("../scripts/car/corner");
+      await document.fonts.load('700 40px "Geist Variable"');
+      car = await cornerCar(canvas, reduced.matches);
+      corner.dataset.ready = "";
+      car.run(!document.hidden);
+      if (reduced.matches) return;
+      document.addEventListener("visibilitychange", () =>
+        car?.run(!document.hidden && !stop),
+      );
+    } catch {
+      corner.dataset.ready = "flat"; // No WebGL: the label still opens the menu.
+    }
+  };
+  const idle = () =>
+    "requestIdleCallback" in window
+      ? requestIdleCallback(() => void load(), { timeout: 2500 })
+      : setTimeout(() => void load(), 600);
+  if (document.readyState === "complete") idle();
+  else addEventListener("load", idle);
+
+  function toggle(open: boolean) {
+    menu.hidden = !open;
+    button.setAttribute("aria-expanded", String(open));
+    car?.hurry(open);
+    if (open) void import("../scripts/car/jump");
+  }
+  button.addEventListener("click", () => toggle(menu.hidden));
+  button.addEventListener("pointerenter", () => car?.hurry(true));
+  button.addEventListener(
+    "pointerleave",
+    () => menu.hidden && car?.hurry(false),
+  );
+  document.addEventListener("click", (event) => {
+    if (!menu.hidden && !corner.contains(event.target as Node)) toggle(false);
+  });
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (stop) back();
+    else if (!menu.hidden) {
+      toggle(false);
+      button.focus();
+    }
+  });
+
+  const others = () =>
+    document.querySelectorAll<HTMLElement>("body > :not(.trip)");
+  function back() {
+    stop?.();
+    stop = null;
+    trip.hidden = true;
+    trip.querySelector("canvas")?.remove();
+    document.documentElement.style.overflow = "";
+    others().forEach((el) => (el.inert = false));
+    car?.run(!document.hidden);
+    button.focus({ preventScroll: true });
+  }
+  trip.querySelector("button")!.addEventListener("click", back);
+  // Coming back with the browser's Back button must not land on the road.
+  addEventListener("pageshow", (event) => event.persisted && stop && back());
+
+  menu.addEventListener("click", async (event) => {
+    const link = (event.target as Element).closest("a");
+    const plain =
+      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    if (!link || !plain || reduced.matches || corner.dataset.ready === "flat")
+      return;
+    event.preventDefault();
+    toggle(false);
+    try {
+      const { jump } = await import("../scripts/car/jump");
+      const view = document.createElement("canvas");
+      view.setAttribute("aria-hidden", "true");
+      trip.prepend(view);
+      trip.hidden = false;
+      delete trip.dataset.flash;
+      document.documentElement.style.overflow = "hidden";
+      others().forEach((el) => (el.inert = true));
+      trip.querySelector('[role="status"]')!.textContent =
+        `Destination: ${link.dataset.year}`;
+      trip.querySelector("button")!.focus();
+      car?.run(false);
+      const speed = trip.querySelector("b")!;
+      stop = await jump(
+        view,
+        (mph) => (speed.textContent = String(mph)),
+        () => (trip.dataset.flash = ""),
+        () => location.assign(link.href),
+      );
+    } catch {
+      location.assign(link.href);
+    }
+  });
+</script>
+
+<style>
+  .corner {
+    position: fixed;
+    z-index: 30;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .corner > button {
+    position: relative;
+    display: block;
+    width: 232px;
+    height: 136px;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+  }
+  .corner canvas {
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .corner[data-ready=""] canvas {
+    opacity: 1;
+  }
+  .corner > button span {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    padding: 3px 11px;
+    border-radius: 99px;
+    background: var(--ink);
+    color: #fff;
+    font-size: 0.82rem;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    transition: 0.18s;
+  }
+  .corner > button:is(:hover, :focus-visible, [aria-expanded="true"]) span,
+  .corner[data-ready="flat"] > button span {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .where {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    width: 268px;
+    padding: 8px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: #fff;
+    box-shadow: 0 14px 40px rgb(20 24 30 / 0.16);
+  }
+  .where p {
+    padding: 6px 10px 8px;
+    font-weight: 600;
+  }
+  .where a {
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 46px;
+    padding: 0 10px;
+    border-radius: 7px;
+  }
+  .where a:is(:hover, :focus-visible) {
+    background: var(--paper);
+  }
+  .where a span {
+    flex: 1;
+    color: var(--soft);
+    font-size: 0.95rem;
+  }
+  .where i {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+  }
+  .trip {
+    position: fixed;
+    z-index: 200;
+    inset: 0;
+    background: #070a12;
+    color: #fff;
+  }
+  .trip :global(canvas) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .flash {
+    position: absolute;
+    inset: 0;
+    background: #eef6ff;
+    opacity: 0;
+    pointer-events: none;
+  }
+  .trip[data-flash] .flash {
+    animation: flash 0.7s ease-out;
+  }
+  @keyframes flash {
+    from {
+      opacity: 0.92;
+    }
+  }
+  .speed {
+    position: absolute;
+    left: clamp(20px, 5vw, 64px);
+    bottom: clamp(24px, 6vh, 56px);
+    font-size: 1.2rem;
+    font-variant-numeric: tabular-nums;
+  }
+  .speed b {
+    font-size: clamp(4rem, 11vw, 8rem);
+    font-weight: 600;
+    line-height: 0.9;
+    letter-spacing: -0.05em;
+  }
+  .trip button {
+    position: absolute;
+    top: 22px;
+    right: 22px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid #ffffff55;
+    border-radius: 8px;
+    background: #070a12aa;
+    color: #fff;
+  }
+  @media (max-width: 700px) {
+    .corner > button {
+      width: 150px;
+      height: 88px;
+    }
+  }
+</style>

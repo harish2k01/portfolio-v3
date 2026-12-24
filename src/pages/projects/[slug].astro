@@ -1,94 +1,158 @@
 ---
 import Layout from "../../layouts/Layout.astro";
 import Icon from "../../components/Icon.astro";
-import ProjectArt from "../../components/ProjectArt.astro";
+import Diagram from "../../components/Diagram.astro";
 import { projects, lastChanged } from "../../data/projects";
 export function getStaticPaths() {
-  return projects.map((project, index) => ({
+  return projects.map((project) => ({
     params: { slug: project.slug },
-    props: { project, index },
+    props: { project },
   }));
 }
-const { project, index } = Astro.props;
-const colours = ["coral", "lime", "sky", "yellow"];
-const after = (index + 1) % projects.length;
-const next = projects[after];
+const { project } = Astro.props;
+const next =
+  projects[
+    (projects.findIndex((p) => p.slug === project.slug) + 1) % projects.length
+  ];
 const changed = lastChanged(project.repo);
+const alt: Record<string, string> = {
+  "homelab-ops":
+    "Changes go from Git to Argo CD to the cluster, and Argo CD keeps checking that they still match.",
+  "helm-charts":
+    "One chart is released to two places: a Helm repository on GitHub Pages, and an OCI image in GHCR.",
+  "k8s-debug-pod":
+    "Inside the cluster, a debug pod with dig, curl and tcpdump investigates an app that is failing.",
+  "grafana-dashboards":
+    "Dashboard JSON is reviewed in Git, then shown in Grafana.",
+};
 ---
 
 <Layout
   title={`${project.name} — Harish Thangadurai`}
   description={project.description}
-  header={`var(--${colours[index]})`}
 >
-  <article>
-    <header style={`background: var(--${colours[index]})`}>
-      <div class="container page-head">
-        <a class="text-link back" href="/#work">All featured projects</a>
-        <h1>{project.headline}</h1>
+  <article class="container project">
+    <a class="text-link" href="/#work">All projects</a>
+    <header>
+      <div>
+        <h1>{project.name}</h1>
         <p class="lead">{project.description}</p>
-        <ul class="tag-list">
-          {project.tags.map((tag) => <li>{tag}</li>)}
-        </ul>
         <a
           class="button"
           target="_blank"
           rel="noopener noreferrer"
-          href={project.repo}
-          ><Icon name="github" size={19} /> Open the repository</a
+          href={project.repo}><Icon name="github" size={18} /> View the code</a
         >
-        {changed && <p>Last changed {changed}.</p>}
-        <ProjectArt type={project.slug} />
       </div>
+      <dl>
+        <div><dt>Built with</dt><dd>{project.tags.join(", ")}</dd></div>
+        {
+          changed && (
+            <div>
+              <dt>Last updated</dt>
+              <dd>{changed}</dd>
+            </div>
+          )
+        }
+      </dl>
     </header>
-    <div class="container story">
-      <section>
-        <h2>The problem</h2>
-        <p>{project.problem}</p>
-      </section>
-      <section>
-        <h2>How it fits together</h2>
-        <ol class="approach">
-          {
-            project.approach.map((point) => (
-              <li>
-                <span>{point}</span>
-              </li>
-            ))
-          }
-        </ol>
-      </section>
-      <section>
-        <h2>Why I keep building it</h2>
-        <p>{project.takeaway}</p>
-      </section>
-      {
-        project.slug === "homelab-ops" && (
-          <a class="button" href="/olympus/" style="justify-self: start">
-            See the machines live
-          </a>
-        )
-      }
+    <div class="art">
+      <Diagram type={project.slug} label={alt[project.slug]} />
     </div>
-    <div class="next-project" style={`--next: var(--${colours[after]})`}>
-      <div class="container">
-        <a href={`/projects/${next.slug}/`}
-          ><span>Next project <strong>{next.name}</strong></span><Icon
-            name="arrow"
-            size={54}
-          /></a
-        >
-      </div>
+    <div class="story">
+      <section><h2>The problem</h2><p>{project.problem}</p></section>
+      <section>
+        <h2>How it works</h2>
+        <ul>{project.approach.map((point) => <li>{point}</li>)}</ul>
+      </section>
+      <section><h2>What I took from it</h2><p>{project.takeaway}</p></section>
     </div>
+    <a class="next" href={`/projects/${next.slug}/`}
+      ><span>Next project</span>
+      <b>{next.name}</b></a
+    >
   </article>
 </Layout>
 
 <style>
-  .back {
-    justify-self: start;
+  .project {
+    padding-block: 24px 40px;
   }
-  .page-head :global(.art) {
-    max-width: 720px;
-    margin-top: 14px;
+  header {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
+    gap: 32px clamp(32px, 7vw, 110px);
+    align-items: end;
+    margin: 28px 0 48px;
+  }
+  header .lead {
+    margin: 20px 0 28px;
+  }
+  dl div {
+    padding-block: 14px;
+    border-top: 1px solid var(--line);
+  }
+  dt {
+    color: var(--soft);
+  }
+  .art {
+    display: grid;
+    place-items: center;
+    padding: clamp(20px, 5vw, 72px);
+    border-radius: 14px;
+    background: #e8eaeb;
+  }
+  .art :global(svg) {
+    max-width: 760px;
+  }
+  .story section {
+    display: grid;
+    grid-template-columns: minmax(200px, 1fr) minmax(0, 2.4fr);
+    gap: 16px 40px;
+    padding-block: 44px;
+    border-top: 1px solid var(--line);
+  }
+  .story section:first-child {
+    border-top: 0;
+  }
+  h2 {
+    font-size: 1.7rem;
+  }
+  .story p,
+  .story li {
+    max-width: 66ch;
+    font-size: 1.12rem;
+  }
+  .story li + li {
+    margin-top: 18px;
+    padding-top: 18px;
+    border-top: 1px solid var(--line);
+  }
+  .next {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 4px 20px;
+    align-items: baseline;
+    padding-block: 32px;
+    border-top: 1px solid var(--line);
+  }
+  .next span {
+    color: var(--soft);
+  }
+  .next b {
+    font-size: 1.8rem;
+    font-weight: 600;
+    letter-spacing: -0.03em;
+  }
+  .next:hover b {
+    text-decoration: underline;
+    text-underline-offset: 6px;
+    text-decoration-thickness: 2px;
+  }
+  @media (max-width: 760px) {
+    header,
+    .story section {
+      grid-template-columns: minmax(0, 1fr);
+    }
   }
 </style>

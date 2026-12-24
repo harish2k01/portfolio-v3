@@ -22,6 +22,8 @@ export const STOP_MS = 600;
 export class Cluster {
   pods: Pod[] = [];
   image = 1;
+  /** How many copies the live Deployment asks for. */
+  replicas = REPLICAS;
   previous = 1;
   events: ClusterEvent[] = [];
   /** Pods the outgoing ReplicaSet should still run during a rollout. */
@@ -47,7 +49,7 @@ export class Cluster {
   }
   get settled() {
     return (
-      this.pods.length === REPLICAS &&
+      this.pods.length === this.replicas &&
       this.pods.every(
         (pod) => pod.phase === "ready" && pod.image === this.image,
       )
@@ -57,8 +59,12 @@ export class Cluster {
   deploy(image: number, isBroken = false) {
     this.previous = this.image;
     this.image = image;
-    this.oldTarget = REPLICAS;
+    this.oldTarget = this.replicas;
     if (isBroken) this.broken.add(image);
+  }
+
+  scale(copies: number) {
+    this.replicas = copies;
   }
 
   /** The reverted manifest matches the old ReplicaSet, so it is reused. */
@@ -128,18 +134,23 @@ export class Cluster {
     const old = alive.filter((pod) => pod.image !== this.image);
     if (this.oldTarget === 0) {
       old.forEach((pod) => this.stop(pod));
-      for (let i = current.length; i < REPLICAS; i++) this.spawn(this.image);
+      current.slice(this.replicas).forEach((pod) => this.stop(pod));
+      for (let i = current.length; i < this.replicas; i++)
+        this.spawn(this.image);
       return;
     }
     if (old.length < this.oldTarget) {
       for (let i = old.length; i < this.oldTarget; i++)
         this.spawn(this.previous);
-    } else if (this.readyCount > REPLICAS) {
+    } else if (this.readyCount > this.replicas) {
       const pod = old[0];
       this.stop(pod);
       this.oldTarget--;
       this.events.push({ type: "retired", pod });
-    } else if (alive.length < REPLICAS + 1 && current.length < REPLICAS) {
+    } else if (
+      alive.length < this.replicas + 1 &&
+      current.length < this.replicas
+    ) {
       this.spawn(this.image);
     }
   }

@@ -31,7 +31,7 @@ test("all generated pages have document metadata and one primary heading", () =>
   assert.equal(
     pages.length,
     8,
-    "home, Olympus, archive, four project stories, and 404",
+    "home, rack, archive, four project stories, and 404",
   );
   for (const { file, html } of pages) {
     assert.equal((html.match(/<h1(?:\s|>)/g) || []).length, 1, file);
@@ -83,7 +83,7 @@ test("internal routes, anchors and local assets resolve", async () => {
 });
 
 // Every local script a page can load, including lazy ones.
-async function scriptsFor(html) {
+async function scriptsFor(html, lazy = true) {
   const queue = attrs(html, "src")
     .filter((src) => src.startsWith("/") && src.endsWith(".js"))
     .map((src) => path.join(root, src));
@@ -98,20 +98,28 @@ async function scriptsFor(html) {
     if (seen.has(file)) continue;
     const source = await readFile(file, "utf8");
     seen.set(file, source);
-    for (const [, name] of source.matchAll(/["'`](\.\/[\w.-]+\.js)["'`]/g))
+    const links = lazy
+      ? /["'`](\.\/[\w.-]+\.js)["'`]/g
+      : /(?:from|import)\s*["'`](\.\/[\w.-]+\.js)["'`]/g;
+    for (const [, name] of source.matchAll(links))
       queue.push(path.join(path.dirname(file), name));
   }
   return seen;
 }
 
-test("pages stay light, and only Olympus can load the 3D engine", async () => {
+test("the 3D engine is lazy, scripts stay in budget, and nothing internal is published", async () => {
   for (const { file, html } of pages) {
-    const olympus = file.includes(`olympus${path.sep}`);
-    const local = await scriptsFor(html);
-    const engine = [...local.values()].some((source) =>
-      source.includes("WebGLRenderer"),
+    const first = await scriptsFor(html, false);
+    assert.ok(
+      ![...first.values()].some((source) => source.includes("WebGLRenderer")),
+      `3D engine blocks the page: ${file}`,
     );
-    assert.equal(engine, olympus, `3D engine on the wrong page: ${file}`);
+    const firstBytes = [...first.values()].reduce(
+      (total, source) => total + Buffer.byteLength(source),
+      0,
+    );
+    assert.ok(firstBytes < 60_000, `${file}: ${firstBytes} bytes up front`);
+    const local = await scriptsFor(html);
     const inline = [
       ...html.matchAll(/<script\b[^>]*>([\s\S]*?)<\/script>/g),
     ].reduce((total, match) => total + Buffer.byteLength(match[1]), 0);
@@ -119,8 +127,7 @@ test("pages stay light, and only Olympus can load the 3D engine", async () => {
       (total, source) => total + Buffer.byteLength(source),
       inline,
     );
-    const budget = olympus ? 800_000 : 40_000;
-    assert.ok(bytes < budget, `${file}: ${bytes} bytes of JavaScript`);
+    assert.ok(bytes < 1_000_000, `${file}: ${bytes} bytes of JavaScript`);
     assert.ok(
       !/svc\.cluster\.local/.test([html, ...local.values()].join(" ")),
       `Internal address published in ${file}`,

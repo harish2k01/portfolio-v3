@@ -1,4 +1,4 @@
-// Development only: /olympus/?scenario=newnode and friends.
+// Development only: /rack/?scenario=newnode and friends.
 import { lastKnown, type Machine, type Rack } from "../../lib/rack";
 
 export function scenario(name: string): Rack | null {

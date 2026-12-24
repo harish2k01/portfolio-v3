@@ -1,6 +1,6 @@
 # Harish · Portfolio
 
-A personal portfolio for Harish Thangadurai, Site Reliability Engineer at NielsenIQ. Version three. Built with Astro, TypeScript and custom CSS: static pages, local fonts, very little JavaScript, and one live 3D page about the homelab.
+A personal portfolio for Harish Thangadurai, Site Reliability Engineer at NielsenIQ. Version three. Built with Astro, TypeScript and custom CSS: static pages, local fonts, and three.js for a live 3D model of the homelab.
 
 [Visit the portfolio](https://harish2k01.xyz) · [First version](https://v1.harish2k01.xyz)
 
@@ -22,10 +22,10 @@ npm run preview   # preview the production build
 
 ## What's included
 
-- **Home**: hero, a peek at Olympus with a live node count, four featured projects, the latest three blog articles, about and skills, a career road driven by scrolling, the time machine, and contact.
-- **Olympus** (`/olympus/`): the homelab as a 3D rack drawn from live data. Every machine can be selected. A pretend copy of this website shows what a commit, a broken commit and a pulled plug do; those controls never touch the real cluster.
-- **Time machine**: pick a year and reach 88 mph with the throttle, the button, or by typing `88`. It leads to earlier versions of this site or a 1985 look. Destinations are in `src/data/destinations.ts`.
-- **Projects**: four project stories and an archive.
+- **Home**: intro beside the 3D rack, about, four projects with diagrams, a two-sided experience line, skills, the latest three blog articles, and contact.
+- **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. "Ship a change" is a GitOps simulation: release, broken release, scaling, a change by hand, a deleted pod and a pulled plug. It runs in the browser and never touches the real cluster.
+- **DeLorean**: turns in the corner of every page and drives to an older version of this site. Destinations are in `src/data/versions.ts`.
+- **Projects**: four project stories with diagrams, and an archive.
 - Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, metadata, sitemap, robots.txt and a real 404 page.
 
 Fonts are bundled. The only external script is a deferred Umami tracker from `umami.harish2k01.xyz`, limited to `harish2k01.xyz` so previews are not counted.
@@ -46,16 +46,16 @@ kubectl -n olympus port-forward svc/olympus-rack 8081:8081
 
 | Change in the homelab           | What the page does                                                    |
 | ------------------------------- | --------------------------------------------------------------------- |
-| New worker node                 | Appears with its own character and cable; shelves are added as needed |
-| New node running on Proxmox     | Drawn inside its host when the guest's name contains the node's name  |
-| Node not ready                  | Goes grey and is marked as down                                       |
+| New worker node                 | Takes a free slot in the rack as a mini PC; there is room for four    |
+| New node running on Proxmox     | Listed inside its host when the guest's name contains the node's name |
+| Node not ready                  | Its lights go out and it is marked down                               |
 | Node removed                    | Disappears                                                            |
 | Feed older than five minutes    | Labelled with its age                                                 |
 | Feed unreachable                | Shows the last known hardware without readings                        |
 | Other Proxmox guest             | Hidden unless listed in `RACK_GUESTS` on Iris                         |
 | New machine outside the cluster | Needs a metrics exporter and scrape job first, like the Raspberry Pi  |
 
-Preview these in development with `/olympus/?scenario=` and `newnode`, `newvm`, `many`, `down`, `removed`, `stale` or `offline`.
+Preview these in development with `/rack/?scenario=` and `newnode`, `newvm`, `many`, `down`, `removed`, `stale` or `offline`.
 
 Set a node's hardware model with an annotation:
 
@@ -63,22 +63,30 @@ Set a node's hardware model with an annotation:
 kubectl annotate node <name> rack.harish2k01.xyz/model="Mini PC"
 ```
 
-The switch is drawn from `src/data/machines.ts`; it does not report live data. Personal notes and characters are in the same file, and unknown machines get a default character.
+The switch and the phone do not report live data. Personal notes for every machine are in `src/data/machines.ts`, and unknown machines get a default note.
+
+## How the 3D works
+
+Everything is modelled in code, without downloaded models.
+
+- **Rack** (`src/scripts/rack/`): while it moves, each frame is drawn once. When it is still, `develop.ts` averages a few hundred frames lit from different directions, which gives soft shadows and dark corners close to an offline render.
+- **DeLorean** (`src/scripts/car/`): never stands still, so its shading is worked out ahead of time and stored in `shade.bin`. After changing the model, run `bake.ts` as described at the top of that file, or the shading will not line up.
+- Without WebGL, the pictures in `src/assets/rack*.webp` are shown and every control still works. With reduced motion, nothing moves by itself.
 
 ## Edit the content
 
-| File                            | Purpose                                                      |
-| ------------------------------- | ------------------------------------------------------------ |
-| `src/data/profile.ts`           | Identity, social links, career milestones, education, skills |
-| `src/data/projects.ts`          | Featured project stories and archive                         |
-| `src/data/machines.ts`          | Notes and characters for machines, and the switch            |
-| `src/data/destinations.ts`      | Time machine years and links                                 |
-| `src/data/blog.json`            | Article snapshot, generated from RSS                         |
-| `src/data/activity.json`        | Repository snapshot, generated from GitHub                   |
-| `src/pages/index.astro`         | Homepage structure and content                               |
-| `src/scripts/olympus/`          | The 3D scene and characters                                  |
-| `src/lib/rack.ts`, `cluster.ts` | Live feed handling, and the pretend rollout                  |
-| `src/styles/global.css`         | Theme and shared styles                                      |
+| File                           | Purpose                                                      |
+| ------------------------------ | ------------------------------------------------------------ |
+| `src/data/profile.ts`          | Identity, social links, career milestones, education, skills |
+| `src/data/projects.ts`         | Featured project stories and archive                         |
+| `src/data/machines.ts`         | Notes for machines, the switch and the phone                 |
+| `src/data/versions.ts`         | Where the DeLorean goes                                      |
+| `src/data/blog.json`           | Article snapshot, generated from RSS                         |
+| `src/data/activity.json`       | Repository snapshot, generated from GitHub                   |
+| `src/pages/index.astro`        | Homepage structure and content                               |
+| `src/scripts/rack/`, `car/`    | The 3D rack and the DeLorean                                 |
+| `src/lib/rack.ts`, `gitops.ts` | Live feed handling, and the GitOps simulation                |
+| `src/styles/global.css`        | Theme and shared styles                                      |
 
 Update career milestones, project descriptions, and social links in the data files above. Layout and styling are separate from the content.
 
@@ -144,6 +152,6 @@ CI additionally builds and runs the actual production container. Browser review 
 
 ## Rights
 
-No open-source license has been assigned. The portrait and personal writing remain the owner's content. Bundled font packages retain their own license notices in their package distributions. Model credits and licensing for the DeLorean are documented in [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md).
+No open-source license has been assigned. The portrait and personal writing remain the owner's content. Bundled font packages retain their own license notices in their package distributions. Third-party notes are in [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md).
 
 The npm manifest has `private: true` to prevent accidental npm publication; it does not control GitHub repository visibility.
