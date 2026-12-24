@@ -7,6 +7,8 @@ export interface RackView {
   selected: string | null;
   select(name: string | null): void;
   update(rack: Rack, live: boolean): void;
+  /** Slides a machine forward while its name is pointed at. */
+  peek(name: string | null): void;
   /** Small labels pinned to machines, such as the version running there. */
   tags(items: { at: string; text: string; tone: string }[]): void;
 }
@@ -51,6 +53,10 @@ export function mountRack(
       live = on;
       view.model?.setRack(rack, live);
     },
+    peek(name) {
+      if (name) touched = true;
+      if (!view.selected) view.model?.peek(name);
+    },
     tags(items) {
       pinned = items.map(({ at, text, tone }) => {
         const el = document.createElement("span");
@@ -92,12 +98,13 @@ export function mountRack(
 
   async function start() {
     try {
-      const { createRack } = await import("./rack");
-      await Promise.all([
+      const [{ createRack }, models] = await Promise.all([
+        import("./rack"),
+        import("./models").then(({ loadModels }) => loadModels()),
         document.fonts.load('600 40px "Geist Variable"'),
         document.fonts.load('500 40px "Geist Mono Variable"'),
       ]);
-      const model = createRack(canvas, {
+      const model = createRack(canvas, models, {
         open: reduced && options.open,
         reduced,
         onPick: (name) => view.select(name),

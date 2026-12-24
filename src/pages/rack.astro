@@ -325,6 +325,21 @@ import RackStage from "../components/RackStage.astro";
         block: "start",
       });
   });
+  // Point at a name and its machine slides out of the rack.
+  const roster = $("[data-roster]");
+  const point = (event: Event) =>
+    view.peek(
+      (event.target as Element).closest<HTMLElement>("[data-name]")?.dataset
+        .name ?? null,
+    );
+  roster.addEventListener("pointerover", (event) => {
+    if (event.pointerType === "mouse") point(event);
+  });
+  roster.addEventListener("focusin", (event) => {
+    if ((event.target as Element).matches(":focus-visible")) point(event);
+  });
+  for (const type of ["pointerleave", "focusout"])
+    roster.addEventListener(type, () => view.peek(null));
   setInterval(drawGlance, 1000);
 
   // ---- Shipping a change

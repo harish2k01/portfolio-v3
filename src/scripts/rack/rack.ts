@@ -11,7 +11,10 @@ import {
   ExtrudeGeometry,
   Group,
   HemisphereLight,
-  PointLight,
+  LatheGeometry,
+  SphereGeometry,
+  SplineCurve,
+  SpotLight,
   InstancedMesh,
   MathUtils,
   Matrix4,
@@ -33,7 +36,6 @@ import {
   PlaneGeometry,
   PMREMGenerator,
   Raycaster,
-  RepeatWrapping,
   Scene,
   ShadowMaterial,
   ShaderChunk,
@@ -50,14 +52,9 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createDeveloper, sample } from "./develop";
-import {
-  board as piBoard,
-  chip,
-  coat,
-  legends,
-  realSize,
-  tape,
-} from "./surfaces";
+import type { Machine3D, Models } from "./models";
+import { realSize, tape } from "./surfaces";
+import { createTerminal } from "./terminal";
 import { shownName } from "../../lib/names";
 import type { Rack } from "../../lib/rack";
 
@@ -67,6 +64,12 @@ const SHARE = "0.3";
 ShaderChunk.lights_fragment_maps = ShaderChunk.lights_fragment_maps.replace(
   "irradiance += getIBLIrradiance( geometryNormal );",
   "#ifndef IBL_SHARE\n#define IBL_SHARE 1.0\n#endif\nirradiance += getIBLIrradiance( geometryNormal ) * IBL_SHARE;",
+);
+// Shadows are too coarse for the gaps between keys or fins, so the baked shade
+// also dims the lamps there.
+ShaderChunk.aomap_fragment = ShaderChunk.aomap_fragment.replace(
+  "#if defined( USE_CLEARCOAT )",
+  "float crevice = mix( 1.0, ambientOcclusion, 0.6 );\n\treflectedLight.directDiffuse *= crevice;\n\treflectedLight.directSpecular *= crevice;\n\t#if defined( USE_CLEARCOAT )",
 );
 
 const U = 4.445;
@@ -131,6 +134,7 @@ function print(text: string, height: number, color = "#c9ccd0", weight = 600) {
 
 export function createRack(
   canvas: HTMLCanvasElement,
+  models: Models,
   options: RackOptions,
 ): RackModel {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -144,33 +148,13 @@ export function createRack(
   const scene = new Scene();
   const camera = new PerspectiveCamera(20, 1, 10, 1600);
 
-  // A photo studio: large soft boxes in a dim room, seen only as reflections.
-  const studio = new Scene();
-  studio.background = new Color("#4c4e52");
-  const soft = (
-    w: number,
-    h: number,
-    x: number,
-    y: number,
-    z: number,
-    power: number,
-    tint = "#ffffff",
-  ) => {
-    const m = new Mesh(
-      new PlaneGeometry(w, h),
-      new MeshBasicMaterial({ color: new Color(tint).multiplyScalar(power) }),
-    );
-    m.position.set(x, y, z);
-    m.lookAt(0, 0, 0);
-    studio.add(m);
-  };
-  soft(9, 5, 0, 9, 3, 7);
-  soft(3.2, 9, -9, 2, 5, 6, "#fff4e6");
-  soft(1.6, 9, 9, 2, 4, 8, "#eaf2ff");
-  soft(12, 2, 0, -1, 11, 1.1);
+  // The surroundings: a real photo studio, seen in every reflection.
   const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(studio, 0.03).texture;
-  scene.environmentIntensity = 1.3;
+  scene.environment = pmrem.fromEquirectangular(models.studio).texture;
+  pmrem.dispose();
+  const DAY = 1.0,
+    NIGHT = 0.3;
+  scene.environmentIntensity = DAY;
   // Two large soft boxes and the room itself. Their positions wander over the
   // whole box while the picture develops.
   const coarse = matchMedia("(pointer: coarse)").matches;
@@ -200,15 +184,19 @@ export function createRack(
   const hemi = new HemisphereLight("#f7faff", "#c9c7c2", SKY * 0.36);
   hemi.layers.enableAll();
   scene.add(hemi);
-  // Night: a warm strip under the lid washes down over everything.
+  // Night: the lamp over the rack is nearly the only light.
   let dark = false;
-  const strip = [-15, 0, 15].map((x) => {
-    const l = new PointLight("#ffb971", 0, 0, 1.95);
-    l.userData.x = x;
-    l.layers.enableAll();
-    scene.add(l);
-    return l;
-  });
+  const LAMP = { y: BASE + H + 13, z: FRONT + 22, power: 25000 };
+  const bulb = new SpotLight("#ffb566", 0, 0, 0.95, 1, 1.9);
+  bulb.castShadow = true;
+  bulb.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
+  bulb.shadow.radius = 5;
+  bulb.shadow.bias = -0.0004;
+  bulb.shadow.normalBias = 0.1;
+  bulb.shadow.camera.near = 6;
+  bulb.shadow.camera.far = 220;
+  bulb.layers.enableAll();
+  scene.add(bulb, bulb.target);
   /** Lights whatever is being looked at; `n` picks the sample, 0 is at rest. */
   function light3(centre: Vector3, extent: number, n: number) {
     const [a, b] = sample(n),
@@ -246,20 +234,25 @@ export function createRack(
     key.light.intensity = key.power * (dark ? 0.16 : 1);
     side.light.intensity = side.power * (dark ? 0.7 : 1);
     shade.opacity = dark ? 0 : n ? 0.42 : 0.15;
-    const top = extent > 60 ? H / 2 + 7 : extent * 1.15,
-      ahead = extent > 60 ? FRONT + 27 : extent * 1.25;
-    strip.forEach((l) => {
-      l.visible = dark;
-      l.intensity = extent > 60 ? 10500 : extent ** 1.95 * 9;
-      l.position
-        .set(
-          (l.userData.x * extent) / 92 + (n ? (a - 0.5) * extent * 0.18 : 0),
-          top + (n ? (b - 0.5) * 3 : 0),
-          ahead + (n ? (d - 0.5) * 5 : 0),
-        )
-        .applyAxisAngle(UP, extent > 60 ? 0 : camera.rotation.y)
-        .add(centre);
-    });
+    const wide = extent > 60;
+    bulb.visible = dark;
+    bulb.intensity = wide ? LAMP.power : extent ** 2 * 14;
+    bulb.angle = wide ? 0.95 : 0.6;
+    bulb.position.set(
+      0,
+      wide ? LAMP.y + 3 : extent * 2.6,
+      wide ? LAMP.z : extent * 1.7,
+    );
+    if (n)
+      bulb.position.add(
+        shift.set((a - 0.5) * extent * 0.07, 0, (d - 0.5) * extent * 0.07),
+      );
+    if (wide) bulb.target.position.set(0, 12, FRONT);
+    else {
+      bulb.position.applyAxisAngle(UP, camera.rotation.y).add(centre);
+      bulb.target.position.copy(centre);
+    }
+    bulb.target.updateMatrixWorld();
     for (const l of [key, side, sky]) {
       l.light.target.position.copy(centre);
       l.light.target.updateMatrixWorld();
@@ -280,48 +273,7 @@ export function createRack(
     UP = new Vector3(0, 1, 0);
   const developer = createDeveloper(renderer);
 
-  const grain = coat(512, 5200, 6, 4.2);
-  // Uneven sheen, as if someone had handled it.
-  const wear = (() => {
-    const c = document.createElement("canvas");
-    c.width = c.height = 512;
-    const g = c.getContext("2d")!;
-    g.fillStyle = "#c4c4c4";
-    g.fillRect(0, 0, 512, 512);
-    let seed = 11;
-    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    for (let i = 0; i < 260; i++) {
-      const x = rnd() * 512,
-        y = rnd() * 512,
-        size = 20 + rnd() * 90,
-        v = rnd() > 0.5 ? 255 : 120;
-      for (const ox of [0, 512, -512])
-        for (const oy of [0, 512, -512]) {
-          const f = g.createRadialGradient(
-            x + ox,
-            y + oy,
-            0,
-            x + ox,
-            y + oy,
-            size,
-          );
-          f.addColorStop(0, `rgba(${v},${v},${v},0.13)`);
-          f.addColorStop(1, `rgba(${v},${v},${v},0)`);
-          g.fillStyle = f;
-          g.fillRect(x + ox - size, y + oy - size, size * 2, size * 2);
-        }
-    }
-    for (let i = 0; i < 9000; i++) {
-      const v = 150 + rnd() * 90;
-      g.fillStyle = `rgba(${v},${v},${v},0.35)`;
-      g.fillRect(rnd() * 512, rnd() * 512, 1.5, 1.5);
-    }
-    const t = new CanvasTexture(c);
-    t.wrapS = t.wrapT = RepeatWrapping;
-    t.repeat.set(0.045, 0.045);
-    t.anisotropy = 8;
-    return t;
-  })();
+  const { grain, worn: wear } = models;
   const std = (
     color: string,
     roughness: number,
@@ -348,14 +300,7 @@ export function createRack(
     roughness: 0.32,
     metalness: 1,
   });
-  const silver = new MeshStandardMaterial({
-    color: "#a6a9ae",
-    roughness: 0.36,
-    metalness: 0.95,
-  });
   const hole = new MeshStandardMaterial({ color: "#020203", roughness: 1 });
-  const usb = new MeshStandardMaterial({ color: "#1c4fae", roughness: 0.5 });
-  const white0 = new MeshStandardMaterial({ color: "#dcdcd8", roughness: 0.7 });
   const led = (color: string) =>
     new MeshStandardMaterial({
       color: "#050505",
@@ -375,10 +320,6 @@ export function createRack(
     opacity: 0.55,
     clearcoat: 1,
   });
-  silver.bumpMap = grain;
-  silver.bumpScale = 0.12;
-  silver.roughnessMap = wear;
-  silver.roughness = 0.46;
   zinc.roughnessMap = wear;
   zinc.roughness = 0.4;
   /** Turns a drawing into a flat label lying on a surface. */
@@ -470,29 +411,6 @@ export function createRack(
     });
     g.translate(0, 0, -t);
     return g;
-  }
-  function hexes(
-    x0: number,
-    x1: number,
-    y0: number,
-    y1: number,
-    r: number,
-    wall: number,
-  ) {
-    const out: Path[] = [];
-    const dx = r * 1.732 + wall,
-      dy = r * 1.5 + wall * 0.87;
-    let line = 0;
-    for (let y = y0 + r; y <= y1 - r; y += dy, line++)
-      for (let x = x0 + r + (line % 2 ? dx / 2 : 0); x <= x1 - r; x += dx) {
-        const p = new Path();
-        for (let i = 0; i <= 6; i++) {
-          const a = Math.PI / 6 - (i * Math.PI) / 3;
-          p[i ? "lineTo" : "moveTo"](x + Math.cos(a) * r, y + Math.sin(a) * r);
-        }
-        out.push(p);
-      }
-    return out;
   }
   function slots(n: number, gap: number, w: number, h: number, cx = 0, cy = 0) {
     return Array.from({ length: n }, (_, i) => {
@@ -587,30 +505,17 @@ export function createRack(
   const drawers = new Map<string, { group: Group; reach: number }>();
   const leds: { mesh: Mesh; rate: number; name: string }[] = [];
   let building = "";
-  const light = (
-    p: Object3D,
-    x: number,
-    y: number,
-    z: number,
-    m: Material = green,
-    rate = 0,
-  ) => {
-    const l = add(
-      p,
-      new CylinderGeometry(0.15, 0.15, 0.12, 16),
-      m.clone(),
-      x,
-      y,
-      z,
-    );
-    l.rotation.x = Math.PI / 2;
-    l.castShadow = false;
-    l.receiveShadow = false;
-    l.userData.keep = l.userData.live = true;
-    l.layers.set(2);
-    leds.push({ mesh: l, rate, name: building });
-    return l;
-  };
+  /** Turns on one of a machine's lamps; with a rate, it flickers. */
+  function lamp2(from: Machine3D, key: string, rate: number) {
+    const mesh = from.lamps[key];
+    if (!mesh) return;
+    const m = mesh.material as MeshStandardMaterial;
+    if (!m.emissive.getHex()) m.emissive.set("#1fdc5c");
+    m.color.set("#050505");
+    mesh.userData.live = true;
+    mesh.layers.set(2);
+    leds.push({ mesh, rate, name: building });
+  }
   // Everything that can be taken out. The pivot is the machine's own centre.
   interface Unit {
     pivot: Group;
@@ -621,6 +526,8 @@ export function createRack(
     pose: [number, number];
     p: number;
     nudge: number;
+    /** How far it has come out because its name is pointed at. */
+    pop: number;
     lift: number;
     front: number;
   }
@@ -652,6 +559,7 @@ export function createRack(
       pose,
       p: 0,
       nudge: 0,
+      pop: 0,
       lift: 0,
       front,
     });
@@ -732,12 +640,8 @@ export function createRack(
     for (const a of [0, Math.PI / 2])
       box(p, 0.4, 0.085, 0.05, hole, x, y, 0.255, 0).rotation.z = turn + a;
   };
-  const ears = (p: Object3D, h: number, w = FACE) =>
-    [-1, 1].forEach((s) =>
-      (h > 6 ? [-1, 1] : [0]).forEach((v) =>
-        screw(p, s * (w / 2 - 0.85), v * (h / 2 - 1.4)),
-      ),
-    );
+  const ears = (p: Object3D, h: number) =>
+    [-1, 1].forEach((s) => screw(p, s * (FACE / 2 - 0.85), 0));
   function vent(unit: number, size: number) {
     const g = new Group();
     g.position.set(0, at(unit, size), FRONT);
@@ -755,53 +659,60 @@ export function createRack(
     sheet(FACE, U - 0.1, 0.25, [
       (() => {
         const p = new Path();
-        p.moveTo(-9, -1.55);
-        p.lineTo(-9, 1.55);
-        p.lineTo(9, 1.55);
-        p.lineTo(9, -1.55);
+        p.moveTo(-8.05, -1.42);
+        p.lineTo(-8.05, 1.4);
+        p.lineTo(8.05, 1.4);
+        p.lineTo(8.05, -1.42);
         p.closePath();
         return p;
       })(),
-      ...slots(9, 1.1, 0.5, 2.6, -16),
-      ...slots(9, 1.1, 0.5, 2.6, 16),
+      ...slots(9, 1.1, 0.5, 2.6, -15.6),
+      ...slots(9, 1.1, 0.5, 2.6, 15.6),
     ]),
     panel,
   );
   ears(sw, U);
-  const swu = unit("switch", sw, new Vector3(0, 0, -4.8), 11, [0.5, 0.3], 0.3);
-  box(swu, 17.6, 2.9, 10, std("#26292d", 0.45, 0.65), 0, 0, -4.8, 0.18);
-  const ports: Vector3[] = [];
+  const swu = unit("switch", sw, new Vector3(0, 0, -4.8), 10, [0.5, 0.3], 0.3);
+  const hub = models.take("switch");
+  swu.add(hub.root);
   const order = [1, 0, 2, 5, 6]; // the port each cable goes into
-  row(8, 1.52, (x, i) => {
-    box(swu, 1.32, 1.2, 0.3, zinc, x + 1.9, -0.42, 0.12, 0.04);
-    box(swu, 1.1, 0.95, 0.34, hole, x + 1.9, -0.45, 0.14, 0);
-    ports.push(new Vector3(x + 1.9, -0.45, 0.2));
-    // Only the ports with a cable in them have a link, so only those blink.
-    if (order.includes(i))
-      light(swu, x + 1.9, 0.62, 0.22, green, 6 + (i % 3) * 1.7);
-  });
-  light(swu, -7.6, -0.45, 0.22);
-  row(12, 0.8, (z) =>
-    box(swu, 0.06, 1.2, 0.4, hole, 8.8, 0.2, -4.8 + z * 0.8, 0),
+  const ports = Array.from(
+    { length: 8 },
+    (_, i) => new Vector3((i - 3.5) * 1.66 + 0.9, -0.12, 0.2),
   );
+  // Every port has two lamps. Only a cable lights them: one steady, one busy.
+  ports.forEach((_, i) => {
+    if (!order.includes(i)) return;
+    lamp2(hub, `led_p${i}_l`, 0);
+    lamp2(hub, `led_p${i}_r`, 6 + (i % 3) * 1.7);
+  });
+  lamp2(hub, "led_power", 0);
 
-  // HP mini PCs, each in its own half-width tray. New nodes get the same body.
-  function mark(size: number) {
-    const m = print("hp", size, "#d5d8dc", 700);
-    m.userData.keep = true;
-    return m;
+  /** A name on a strip from a label maker. */
+  function label(
+    p: Object3D,
+    text: string,
+    x: number,
+    y: number,
+    z: number,
+    h = 0.8,
+  ) {
+    const m = decal(tape(text), h * 3.82, h);
+    m.position.set(x, y, z);
+    p.add(m);
   }
+  // HP mini PCs, each in its own half-width tray. New nodes get the same body.
   function mini(name: string, x: number, slot: number, rate: number) {
     const w = FACE / 2 - 0.15;
     const g = drawer(name, slot, 1, 17, x);
     const p = new Path();
-    p.moveTo(-9.3, -1.8);
-    p.lineTo(-9.3, 1.8);
-    p.lineTo(9.3, 1.8);
-    p.lineTo(9.3, -1.8);
+    p.moveTo(-9.05, -1.85);
+    p.lineTo(-9.05, 1.8);
+    p.lineTo(9.05, 1.8);
+    p.lineTo(9.05, -1.85);
     p.closePath();
     add(g, sheet(w, U - 0.1, 0.25, [p]), panel);
-    box(g, w - 1.6, 0.2, 20, panel, 0, -1.95, -10, 0.05);
+    box(g, w - 1.6, 0.16, 20, panel, 0, -2.02, -10, 0.05);
     [-1, 1].forEach((s) =>
       box(g, 0.2, 3.2, 20, panel, s * (w / 2 - 0.9), -0.4, -10, 0.05),
     );
@@ -814,65 +725,17 @@ export function createRack(
       [0.55, 0.32],
       0.5,
     );
-    box(u, 17.6, 3.3, 17.5, plastic, 0, -0.15, -8.4, 0.35);
-    row(46, 0.36, (dx) => box(u, 0.17, 0.95, 0.1, hole, dx, 0.82, 0.33, 0));
-    [-1.4, -0.1].forEach((px) => {
-      const j = add(
-        u,
-        new CylinderGeometry(0.24, 0.24, 0.1, 20),
-        hole,
-        px,
-        -0.72,
-        0.34,
-      );
-      j.rotation.x = Math.PI / 2;
-    });
-    box(u, 0.9, 0.32, 0.1, hole, 1.5, -0.72, 0.34, 0.1);
-    [3.3, 5.2].forEach((px) => {
-      box(u, 1.35, 0.55, 0.1, zinc, px, -0.72, 0.33, 0.04);
-      box(u, 1.15, 0.36, 0.14, usb, px, -0.72, 0.34, 0);
-    });
-    box(u, 0.95, 0.95, 0.12, std("#1d1f22", 0.35, 0.3), 7.6, -0.72, 0.33, 0.2);
-    light(u, 7.6, -0.35, 0.4, green, rate * 0.6);
-    light(u, 6.6, -0.72, 0.4, green, rate);
-    const t = print(name, 0.95);
-    t.position.set(-8, -0.7, 0.36);
-    u.add(t);
-    // Lid: vents, a seam and the maker's mark.
-    row(16, 0.7, (dx) => box(u, 0.35, 0.05, 5, hole, dx, 1.51, -12.6, 0));
-    box(u, 17, 0.03, 0.05, hole, 0, 1.51, -1.4, 0);
-    const logo = mark(2.6);
-    logo.rotation.x = -Math.PI / 2;
-    logo.position.set(-1.6, 1.53, -5.6);
-    u.add(logo);
-    // Back: power, video, USB and network.
-    const back = -17.2;
-    row(20, 0.36, (dx) =>
-      box(u, 0.17, 0.8, 0.1, hole, dx - 3.6, 0.85, back, 0),
-    );
-    const jack = add(
-      u,
-      new CylinderGeometry(0.42, 0.42, 0.14, 24),
-      zinc,
-      7.2,
-      -0.6,
-      back,
-    );
-    jack.rotation.x = Math.PI / 2;
-    [5, 3].forEach((px) => {
-      box(u, 1.5, 0.6, 0.12, zinc, px, -0.7, back, 0.05);
-      box(u, 1.2, 0.36, 0.16, hole, px, -0.7, back, 0);
-    });
-    [0.9, -0.9].forEach((px) => {
-      box(u, 1.35, 1.3, 0.12, zinc, px, -0.55, back, 0.04);
-      [-0.3, 0.3].forEach((y) =>
-        box(u, 1.15, 0.36, 0.16, usb, px, -0.55 + y, back, 0),
-      );
-    });
-    box(u, 1.5, 1.3, 0.12, zinc, -3.2, -0.55, back, 0.04);
-    box(u, 1.15, 0.95, 0.16, hole, -3.2, -0.6, back, 0);
+    const desk = models.take("mini");
+    u.add(desk.root);
+    desk.parts[name === "zeus" ? "pro" : "elite"].visible = false;
+    lamp2(desk, "led_power", 0);
+    lamp2(desk, "led_work", rate);
+    lamp2(desk, "led_back_l", 0);
+    lamp2(desk, "led_back_r", rate * 0.8);
     return g;
   }
+  mini("zeus", -FACE / 4, 9, 7);
+  mini("athena", FACE / 4, 9, 8.5);
   mini("zeus", -FACE / 4, 9, 7);
   mini("athena", FACE / 4, 9, 8.5);
 
@@ -880,99 +743,48 @@ export function createRack(
   const lap = drawer("hermes", 7.5, 1, 19);
   add(lap, sheet(FACE, 1.5, 0.25, []), panel, 0, -1.35, 0);
   [-1, 1].forEach((s) => screw(lap, s * (FACE / 2 - 0.85), -1.35));
-  box(lap, 43, 0.25, 30, panel, 0, -0.75, -15, 0.05);
+  box(lap, 43, 0.25, 30, panel, 0, -0.85, -15, 0.05);
   const lu = unit(
     "hermes",
     lap,
     new Vector3(-2, 0.2, -11.5),
-    20,
+    25,
     [0.5, 0.16],
     0.4,
   );
-  box(lu, 32, 0.85, 22, silver, -2, -0.05, -11.5, 0.4);
-  box(lu, 27.4, 0.05, 9.4, std("#232529", 0.7, 0.1), -2, 0.38, -15.4, 0.02);
-  const cap2 = std("#33363b", 0.6, 0.05);
-  row(5, 1.82, (z, i) =>
-    row(i === 4 ? 9 : 14, i === 4 ? 2.95 : 1.92, (x, j) =>
-      box(
-        lu,
-        i === 4 ? (j === 4 ? 2.7 : 2.5) : 1.62,
-        0.12,
-        1.5,
-        cap2,
-        -2 + x,
-        0.45,
-        -15.4 + z,
-        0.1,
-      ),
-    ),
-  );
-  box(lu, 10, 0.04, 6, std("#8f9297", 0.3, 0.8), -2, 0.38, -5, 0.02);
-  const keys = decal(legends(), 28, 10);
-  keys.rotation.x = -Math.PI / 2;
-  keys.position.set(-2, 0.516, -15.4);
+  const pavilion = models.take("laptop");
+  lu.add(pavilion.root);
+  lamp2(pavilion, "led_disk", 6);
+  lamp2(pavilion, "led_charge", 0);
+  lamp2(pavilion, "led_work", 0);
   const tag = decal(tape("hermes"), 3.4, 0.9);
   tag.rotation.x = -Math.PI / 2;
-  tag.position.set(9.6, 0.385, -3.2);
-  lu.add(keys, tag);
-  box(lu, 1.1, 0.28, 0.1, hole, 10, -0.05, -0.48, 0);
-  light(lu, 12.4, -0.05, -0.46, green, 5);
-  box(lu, 0.14, 0.62, 1.3, hole, -18, -0.05, -4.2, 0); // network port, left side
-  [-7, -9.4].forEach((z) => box(lu, 0.14, 0.34, 1.3, usb, -18, -0.05, z, 0));
-  const lidHinge = new Group();
-  lidHinge.position.set(-2, 0.46, -22.3);
-  lu.add(lidHinge);
-  box(lidHinge, 32, 0.6, 21.8, silver, 0, 0.3, 10.9, 0.3);
-  const logo = mark(3.4);
-  logo.rotation.x = -Math.PI / 2;
-  logo.rotation.z = Math.PI;
-  logo.position.set(2.1, 0.62, 11);
-  lidHinge.add(logo);
-  box(lidHinge, 31, 0.04, 20.6, hole, 0, -0.01, 10.9, 0);
+  tag.position.set(-16.6, 0.43, -1.7);
+  lu.add(tag);
+  const lapLid = pavilion.parts.lid;
   const lapFace = document.createElement("canvas");
-  lapFace.width = 1280;
-  lapFace.height = 800;
+  const terminal = createTerminal(lapFace, !!options.reduced);
   const lapMap = new CanvasTexture(lapFace);
   lapMap.colorSpace = SRGBColorSpace;
   lapMap.anisotropy = 8;
   const lapGlow = new MeshStandardMaterial({
     color: "#000",
-    roughness: 0.2,
+    roughness: 0.12,
     emissive: "#fff",
     emissiveMap: lapMap,
     emissiveIntensity: 0,
   });
-  const lapScreen = new Mesh(new PlaneGeometry(29.2, 18.2), lapGlow);
+  /** Screens are drawn with the lights: fresh in every frame. */
+  const onScreen = (m: Mesh) => {
+    m.userData.keep = m.userData.live = true;
+    m.layers.set(2);
+    m.raycast = () => {};
+  };
+  const lapScreen = new Mesh(new PlaneGeometry(33.9, 19.05), lapGlow);
   lapScreen.rotation.x = Math.PI / 2;
-  lapScreen.position.set(0, -0.05, 11.3);
-  lapScreen.userData.keep = true;
-  lidHinge.add(lapScreen);
-  const badge = mark(0.95);
-  badge.rotation.x = Math.PI / 2;
-  badge.position.set(-0.6, -0.045, 1.35);
-  lidHinge.add(badge);
-  box(lidHinge, 0.35, 0.03, 0.35, plastic, 0, -0.04, 21.05, 0.01); // Camera
-  function paintLaptop() {
-    todo = 400;
-    const g = lapFace.getContext("2d")!;
-    g.fillStyle = "#101317";
-    g.fillRect(0, 0, 1280, 800);
-    g.font = '500 40px "Geist Mono Variable", monospace';
-    const rows = [
-      ["$ kubectl get nodes", "#e8eaed"],
-      ["", ""],
-      ["NAME       STATUS     ROLES", "#8d949c"],
-      ...nodeRows.map((n) => [
-        `${n.name.padEnd(11)}${(n.up ? "Ready" : "NotReady").padEnd(11)}${n.role}`,
-        n.up ? "#dfe3e8" : "#ffb35c",
-      ]),
-    ];
-    rows.slice(0, 11).forEach(([text, color], i) => {
-      g.fillStyle = color || "#000";
-      g.fillText(text, 70, 110 + i * 62);
-    });
-    lapMap.needsUpdate = true;
-  }
+  lapScreen.position.set(0, -0.052, 12.7);
+  onScreen(lapScreen);
+  lapLid.add(lapScreen);
   const ht = print("hermes", 0.9);
   ht.position.set(-22.2, -1.36, 0.05);
   lap.add(ht);
@@ -985,88 +797,29 @@ export function createRack(
   const pic = unit(
     "iris",
     pi,
-    new Vector3(-12.5, -1.6, -6),
-    6.6,
-    [0.5, 0.42],
+    new Vector3(-12.5, -1.2, -6),
+    6.8,
+    [0.62, 0.42],
     0.6,
     new Vector3(0, 0.22, 0),
-    new Vector3(0, -1.2, 0),
+    new Vector3(0, -1.6, 0),
   );
-  const red = std("#b3122f", 0.38, 0, 0.1),
-    white = std("#e4e2dd", 0.42, 0, 0.1);
-  box(pic, 9.6, 0.4, 7, red, 0, 0.2, 0, 0.18);
-  [-1, 1].forEach((s) => {
-    box(pic, 0.35, 1.8, 7, red, s * 4.62, 1.05, 0, 0.16);
-    box(pic, 9.6, 1.8, 0.35, red, 0, 1.05, s * 3.32, 0.16);
-  });
-  // The board, seen when the lid lifts.
-  box(pic, 8.5, 0.14, 5.6, std("#17603a", 0.4, 0.1), 0, 0.85, 0, 0.05);
-  const top = decal(piBoard(), 8.5, 5.6, 0.38);
-  top.rotation.x = -Math.PI / 2;
-  top.position.set(0, 0.925, 0);
-  pic.add(top);
-  const part = (
-    w: number,
-    h: number,
-    d: number,
-    m: Material,
-    x: number,
-    z: number,
-    lines?: string[],
-  ) => {
-    box(pic, w, h, d, m, x, 0.92 + h / 2, z, 0.03);
-    if (!lines) return;
-    const print = decal(chip(lines), w - 0.06, d - 0.06, 0.55);
-    print.rotation.x = -Math.PI / 2;
-    print.position.set(x, 0.925 + h, z);
-    pic.add(print);
-  };
-  part(1.4, 0.15, 1.4, plastic, 1.6, 0.1, ["BCM2837", "ARMv8", "1.2 GHz"]);
-  part(1.1, 0.1, 1.1, plastic, -0.6, -0.4, ["LAN9514", "JZX"]);
-  part(0.62, 0.12, 0.62, zinc, 3.5, -0.9);
-  part(0.5, 0.1, 0.4, plastic, 0.2, 1.1);
-  part(0.45, 0.24, 2.1, white0, -2.6, -0.3); // Camera and display ribbons
-  part(0.45, 0.24, 2.1, white0, 3.85, 0.7);
-  for (let i = 0; i < 34; i++) {
-    const a = (i * 0.7549) % 1,
-      b = (i * 0.5698) % 1;
-    part(
-      i % 3 ? 0.16 : 0.1,
-      0.07,
-      i % 3 ? 0.1 : 0.16,
-      i % 4 ? white0 : plastic,
-      -3.6 + a * 7.2,
-      -1.7 + b * 3.4,
-    );
-  }
-  [-0.9, -1.35].forEach((x) =>
-    add(pic, new CylinderGeometry(0.2, 0.2, 0.34, 20), zinc, x, 1.09, 1.15),
-  );
-  box(pic, 5.15, 0.24, 0.5, plastic, 0.6, 1.02, -2.45, 0.02);
-  row(20, 0.25, (x) =>
-    [-0.13, 0.13].forEach((z) =>
-      box(pic, 0.065, 0.62, 0.065, gold, 0.6 + x, 1.15, -2.45 + z, 0),
-    ),
-  );
-  row(3, 1.5, (x) => box(pic, 0.8, 0.3, 0.6, zinc, 1.4 + x, 1, 1.9, 0.05));
-  const piLid = new Group();
-  pic.add(piLid);
-  box(piLid, 9.4, 0.75, 6.8, white, 0, 2.15, 0, 0.36);
-  [-2.9, -0.8].forEach((x) => {
-    box(pic, 1.5, 1.35, 0.2, zinc, x, 1.05, 3.45, 0.05);
-    [-0.3, 0.3].forEach((y) =>
-      box(pic, 1.2, 0.42, 0.24, hole, x, 1.05 + y, 3.46, 0),
-    );
-  });
-  box(pic, 1.6, 1.3, 0.2, zinc, 1.7, 1.05, 3.45, 0.05);
-  box(pic, 1.25, 0.95, 0.24, hole, 1.7, 1, 3.46, 0);
-  light(pic, 4, 1.1, 3.5, led("#ff3126"));
+  const berry = models.take("pi");
+  pic.add(berry.root);
+  const piLid = berry.parts.lid;
+  lamp2(berry, "led_pwr", 0);
+  lamp2(berry, "led_act", 4);
+  lamp2(berry, "led_eth_l", 0);
+  lamp2(berry, "led_eth_r", 6);
   const it = print("iris", 0.9);
   it.position.set(-22.2, -3.61, 0.05);
   pi.add(it);
 
-  // A Redmi Note 7 showing the cluster's health, on charge.
-  box(pi, 4, 3, 4, plastic, 8, -1.9, -8.6, 0.3);
+  // A Redmi Note 7 showing the cluster's health, on charge on its stand.
+  const stand = models.take("stand");
+  stand.root.position.set(8, 0.95, -5.5);
+  stand.root.rotation.y = -0.16;
+  pi.add(stand.root);
   const phone = unit(
     "phone",
     pi,
@@ -1074,33 +827,11 @@ export function createRack(
     9.4,
     [0.16, 0.02],
     0.5,
-    new Vector3(-0.2, -0.16, 0),
+    // Turned by -0.16, then leaning back by 0.2.
+    new Vector3(-0.2025, -0.1563, 0.0315),
     new Vector3(),
   );
-  box(phone, 15.9, 7.5, 0.81, std("#15171b", 0.22, 0.3, 0), 0, 0, 0, 0.4);
-  box(phone, 15.5, 7.2, 0.06, std("#0f1a33", 0.12, 0.4, 0), 0, 0, -0.4, 0.03);
-  box(phone, 2.9, 1.1, 0.18, plastic, -5.6, 2.5, -0.44, 0.08);
-  [-6.2, -5].forEach((x) => {
-    const lens = add(
-      phone,
-      new CylinderGeometry(0.42, 0.42, 0.1, 28),
-      hole,
-      x,
-      2.5,
-      -0.55,
-    );
-    lens.rotation.x = Math.PI / 2;
-  });
-  const finger = add(
-    phone,
-    new CylinderGeometry(0.62, 0.62, 0.05, 32),
-    plastic,
-    -3.6,
-    0,
-    -0.44,
-  );
-  finger.rotation.x = Math.PI / 2;
-  box(phone, 0.1, 0.9, 0.3, hole, 7.94, 0, 0, 0.04); // USB-C, bottom edge
+  phone.add(models.take("phone").root);
   const face = document.createElement("canvas");
   face.width = 1200;
   face.height = 560;
@@ -1108,7 +839,6 @@ export function createRack(
   faceMap.colorSpace = SRGBColorSpace;
   faceMap.anisotropy = 8;
   let todo = 0; // samples left to take after something small changed
-  let nodeRows: { name: string; up: boolean; role: string }[] = [];
   let status = { up: 0, total: 0, pods: 0, live: false, healthy: true };
   let minute = "";
   const clock = () =>
@@ -1123,11 +853,15 @@ export function createRack(
     const g = face.getContext("2d")!;
     const good = status.live && status.healthy && status.up === status.total;
     const tone = !status.live ? "#7f8892" : good ? "#37d98a" : "#ffb02e";
-    g.fillStyle = "#0b0e12";
+    g.fillStyle = "#000";
     g.fillRect(0, 0, 1200, 560);
+    g.fillStyle = "#0b0e12";
+    g.beginPath();
+    g.roundRect(4, 4, 1168, 552, 62);
+    g.fill();
     g.fillStyle = "#000";
     g.beginPath();
-    g.arc(0, 280, 26, 0, 7);
+    g.arc(6, 280, 30, 0, 7);
     g.fill();
     const parts = Math.max(1, status.total);
     g.lineWidth = 18;
@@ -1159,17 +893,17 @@ export function createRack(
     faceMap.needsUpdate = true;
   }
   const glow = new Mesh(
-    new PlaneGeometry(15.1, 7),
+    new PlaneGeometry(15.2, 7.09),
     new MeshStandardMaterial({
       color: "#000",
-      roughness: 0.15,
+      roughness: 0.08,
       emissive: "#fff",
       emissiveMap: faceMap,
-      emissiveIntensity: 0.95,
+      emissiveIntensity: 1,
     }),
   );
-  glow.position.z = 0.42;
-  glow.userData.keep = true;
+  glow.position.set(0.02, 0, 0.495);
+  onScreen(glow);
   phone.add(glow);
   // Charger with a lead each for the phone and the Pi.
   const leads = new Group();
@@ -1230,344 +964,53 @@ export function createRack(
   phonePlug.userData.keep = true;
   const piLead = lead(
     [
-      [-7.5, -1.9, -8.2],
-      [-5.5, -2, -9],
-      [-3, -2.6, -10.8],
-      [6, -2.6, -13],
-      [14, -2.6, -12.4],
-      [16.8, -1.5, -12.6],
+      [-16.9, -1.72, -8.1],
+      [-18.6, -1.78, -7.7],
+      [-20.2, -2.2, -8.8],
+      [-19.8, -2.6, -12.4],
+      [-14, -2.6, -16],
+      [0, -2.6, -16.6],
+      [13, -2.6, -15.4],
+      [16.8, -1.5, -13.4],
     ],
     "#1b1c1e",
     0.17,
   );
+  const piPlug = box(
+    leads,
+    1.5,
+    0.5,
+    0.85,
+    piLead.material as Material,
+    -17.5,
+    -1.75,
+    -7.95,
+    0.16,
+  );
+  piPlug.rotation.y = 0.22;
+  piPlug.userData.keep = true;
 
   const spareVents = [vent(10, 1), vent(4, 1)];
 
-  // Proxmox host: four units with a honeycomb front.
+  // Proxmox host: a four-unit case. Its lid stays behind when it slides out.
   const pveBay = drawer("pve", 0, 4, 38);
   const pve = unit("pve", pveBay, new Vector3(0, 0, -20), 33, [0.5, 0.62], 1);
+  const tower = models.take("pve");
+  pve.add(tower.root);
+  const { spin, fan1, fan2 } = tower.parts;
+  const fans = [fan1, fan2];
   const ph = 4 * U - 0.1;
-  add(
-    pve,
-    sheet(FACE, ph, 0.4, hexes(-20.6, 12.4, -7.3, 7.3, 0.62, 0.24)),
-    panel,
-  );
-  add(pve, sheet(44, ph - 0.8, 0.05, []), inside, 0, 0, -3.2).scale.y = 0.94;
-  box(pve, 0.3, ph - 0.6, 40, steel, -21.9, 0, -20.6, 0.05);
-  box(pve, 0.3, ph - 0.6, 40, steel, 21.9, 0, -20.6, 0.05);
   const lid = new Group();
   lid.position.copy(pveBay.position);
   root.add(lid);
-  box(lid, 44, 0.3, 40, steel, 0, ph / 2 - 0.4, -20.6, 0.05);
-  box(pve, 44, 0.3, 40, steel, 0, -ph / 2 + 0.4, -20.6, 0.05);
-  row(20, 1.6, (x) => box(lid, 0.7, 0.06, 9, hole, x, ph / 2 - 0.24, -25, 0));
-  // What is really in there: micro-ATX board, tower-less cooler, two memory sticks, an SSD and four drives.
-  const deck = -ph / 2 + 0.6;
-  const pcb = document.createElement("canvas");
-  pcb.width = pcb.height = 1024;
-  {
-    const g = pcb.getContext("2d")!;
-    g.fillStyle = "#101214";
-    g.fillRect(0, 0, 1024, 1024);
-    g.save();
-    g.beginPath();
-    g.moveTo(0, 0);
-    g.lineTo(700, 0);
-    g.lineTo(0, 700);
-    g.moveTo(1024, 420);
-    g.lineTo(1024, 1024);
-    g.lineTo(420, 1024);
-    g.clip();
-    g.strokeStyle = "#b9bcc0";
-    for (let i = -60; i < 130; i++) {
-      g.lineWidth = i % 7 ? 3 : 8;
-      g.beginPath();
-      g.moveTo(i * 17, 1024);
-      g.lineTo(i * 17 + 1024, 0);
-      g.stroke();
-    }
-    g.restore();
-    let seed = 11;
-    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
-    for (let i = 0; i < 1500; i++) {
-      g.fillStyle = ["#2a2d31", "#8d9197", "#3a3326", "#1b1e22"][i % 4];
-      g.fillRect(rnd() * 1024, rnd() * 1024, 4 + rnd() * 9, 3 + rnd() * 6);
-    }
-  }
-  const pcbMap = new CanvasTexture(pcb);
-  pcbMap.colorSpace = SRGBColorSpace;
-  pcbMap.anisotropy = 8;
-  const board = new Group();
-  board.position.set(8.5, deck + 0.6, -29);
-  pve.add(board);
-  box(board, 24, 0.16, 22, plastic, 0, 0, 0, 0);
-  const art = add(
-    board,
-    new PlaneGeometry(24, 22),
-    new MeshStandardMaterial({ map: pcbMap, roughness: 0.5 }),
-    0,
-    0.09,
-    0,
-  );
-  art.rotation.x = -Math.PI / 2;
-  const ring = add(
-    board,
-    new CylinderGeometry(5.6, 5.6, 1.6, 72, 1, true),
-    new MeshStandardMaterial({ color: "#1d1f22", roughness: 0.4, side: 2 }),
-    -2,
-    5,
-    -3.5,
-  );
-  ring.castShadow = true;
-  for (let i = 0; i < 44; i++) {
-    const f = box(board, 0.09, 3.6, 4.2, silver, 0, 0, 0, 0);
-    const q = (i / 44) * Math.PI * 2;
-    f.position.set(-2 + Math.sin(q) * 3.2, 2.3, -3.5 + Math.cos(q) * 3.2);
-    f.rotation.y = q;
-  }
-  const spin = new Group();
-  spin.position.set(-2, 5, -3.5);
-  board.add(spin);
-  add(spin, new CylinderGeometry(1.75, 1.75, 1.5, 48), plastic);
-  add(spin, new CylinderGeometry(1.2, 1.2, 0.06, 48), silver, 0, 0.78, 0);
-  for (let i = 0; i < 7; i++) {
-    const arm = new Group();
-    arm.rotation.y = (i / 7) * Math.PI * 2;
-    const b = box(
-      arm,
-      2.5,
-      0.12,
-      3.6,
-      std("#2b2e33", 0.35, 0.05, 0),
-      0,
-      0,
-      3.5,
-      0.05,
-    );
-    b.rotation.z = 0.5;
-    spin.add(arm);
-  }
-  [6, 7.4].forEach((x) => {
-    box(board, 0.6, 0.7, 14, plastic, x, 0.4, -3, 0.05);
-    box(board, 0.22, 3, 13.3, std("#1d4a35", 0.45, 0.1, 0), x, 2, -3, 0);
-    row(8, 1.5, (z) => box(board, 0.36, 1.1, 1.05, hole, x, 2.1, -3 + z, 0.03));
-  });
-  box(board, 0.8, 1, 5.4, plastic, 10.6, 0.5, -2, 0.05);
-  box(board, 9, 0.9, 0.8, plastic, -5, 0.5, 4.8, 0.05);
-  box(board, 3.4, 0.9, 0.8, plastic, -8, 0.5, 9, 0.05);
-  box(board, 8, 0.18, 2.2, hole, -1, 0.5, 7, 0.05);
-  [-3, -0.8, 1.4].forEach((x) =>
-    box(board, 1.5, 0.1, 1.6, plastic, x, 0.62, 7, 0.03),
-  );
-  for (let i = 0; i < 12; i++)
-    box(board, 0.16, 1.1, 3.8, silver, 5.6 + i * 0.34, 0.7, 7.2, 0);
-  row(5, 3.1, (z) =>
-    box(
-      board,
-      2.4,
-      1.6 + (Math.abs(z) % 2) * 0.5,
-      2.1,
-      zinc,
-      -11,
-      1,
-      z - 2.6,
-      0.08,
-    ),
-  );
-  const cap = new InstancedMesh(
-    new CylinderGeometry(0.34, 0.34, 0.9, 18),
-    silver,
-    16,
-  );
-  {
-    const m = new Matrix4();
-    for (let i = 0; i < 16; i++)
-      cap.setMatrixAt(
-        i,
-        m.makeTranslation(
-          i < 6 ? -9 + i * 0.2 : i < 11 ? 9.2 : -4 + i,
-          0.55,
-          i < 6 ? -10 + i * 1.7 : i < 11 ? -9 + (i - 6) * 1.1 : 10,
-        ),
-      );
-  }
-  cap.castShadow = true;
-  board.add(cap);
-  // Four hard drives in a cage, power supply behind them.
-  row(4, 3.9, (x) => {
-    box(
-      pve,
-      2.6,
-      10.2,
-      14.7,
-      std("#25272b", 0.42, 0.5),
-      -12.6 + x,
-      deck + 5.6,
-      -12.4,
-      0.2,
-    );
-    box(
-      pve,
-      0.18,
-      9.2,
-      13.6,
-      silver,
-      -12.6 + x + 1.36,
-      deck + 5.6,
-      -12.4,
-      0.05,
-    );
-    box(pve, 2, 0.05, 5, white0, -12.6 + x, deck + 10.73, -9.6, 0);
-    row(9, 0.42, (z, i) =>
-      box(
-        pve,
-        1.2,
-        0.06,
-        i % 3 ? 0.14 : 0.26,
-        hole,
-        -12.6 + x,
-        deck + 10.75,
-        -9.6 + z,
-        0,
-      ),
-    );
-  });
-  row(5, 3.9, (x) =>
-    box(pve, 0.16, 8, 15.5, steel, -12.6 + x, deck + 4.2, -12.4, 0),
-  );
-  box(pve, 15, 8.6, 14.5, steel, -13.6, deck + 4.5, -32, 0.25);
-  const grill = add(
-    pve,
-    new CylinderGeometry(6, 6, 0.1, 60),
-    hole,
-    -13.6,
-    deck + 8.86,
-    -32,
-  );
-  grill.castShadow = false;
-  for (let i = 1; i < 7; i++) {
-    const w = new CatmullRomCurve3(
-      Array.from(
-        { length: 40 },
-        (_, k) =>
-          new Vector3(
-            -13.6 + Math.sin((k / 40) * 6.2832) * i,
-            deck + 9,
-            -32 + Math.cos((k / 40) * 6.2832) * i,
-          ),
-      ),
-      true,
-    );
-    add(pve, new TubeGeometry(w, 60, 0.07, 6), zinc);
-  }
-  const sleeve = new MeshStandardMaterial({ color: "#1a1b1d", roughness: 0.6 });
-  for (let i = 0; i < 7; i++)
-    add(
-      pve,
-      new TubeGeometry(
-        new CatmullRomCurve3([
-          new Vector3(-6.2, deck + 3 + (i % 3) * 0.4, -27 - i * 0.35),
-          new Vector3(1, deck + 5.5 + (i % 2) * 0.4, -20.5 + i * 0.25),
-          new Vector3(14, deck + 5.5 + (i % 3) * 0.3, -19.6 + i * 0.25),
-          new Vector3(20, deck + 3.6, -26 + i * 0.3),
-          new Vector3(19.2, deck + 1.7, -32.6 + i * 0.6),
-        ]),
-        50,
-        0.2,
-        8,
-      ),
-      sleeve,
-    );
-  row(4, 3.9, (x, i) =>
-    add(
-      pve,
-      new TubeGeometry(
-        new CatmullRomCurve3([
-          new Vector3(-12.6 + x, deck + 3, -19.6),
-          new Vector3(-10 + x * 0.8, deck + 2.4, -21.5),
-          new Vector3(4 + i, deck + 3 + i * 0.4, -17.6),
-          new Vector3(10 + i * 1.4, deck + 1, -18.6),
-        ]),
-        40,
-        0.24,
-        8,
-      ),
-      new MeshStandardMaterial({
-        color: i % 2 ? "#1a1b1d" : "#8f1d2a",
-        roughness: 0.6,
-      }),
-    ),
-  );
-
-  // Fans, visible through the mesh.
-  const fans: Group[] = [];
-  [-13.4, 1.4].forEach((x) => {
-    const fan = new Group();
-    fan.position.set(x, 0, -1.9);
-    pve.add(fan);
-    fans.push(fan);
-    const hub = add(
-      fan,
-      new CylinderGeometry(1.7, 1.7, 1, 32),
-      std("#6a6f77", 0.4, 0.1),
-      0,
-      0,
-      0,
-    );
-    hub.rotation.x = Math.PI / 2;
-    for (let i = 0; i < 7; i++) {
-      const arm = new Group();
-      arm.rotation.z = (i / 7) * Math.PI * 2;
-      const b = box(
-        arm,
-        3,
-        4.8,
-        0.14,
-        std("#7a808a", 0.4, 0.1),
-        0.4,
-        3.9,
-        0,
-        0.05,
-      );
-      b.rotation.y = 0.55;
-      fan.add(arm);
-    }
-  });
-  [-1, 1].forEach((s) => {
-    const x = s * (FACE / 2 - 2.6);
-    const c = new CatmullRomCurve3(
-      [
-        new Vector3(x, -5, 0),
-        new Vector3(x, -5, 2.6),
-        new Vector3(x, 5, 2.6),
-        new Vector3(x, 5, 0),
-      ],
-      false,
-      "catmullrom",
-      0.08,
-    );
-    add(pve, new TubeGeometry(c, 60, 0.42, 14), zinc);
-  });
-  ears(pve, ph);
-  const button = add(
-    pve,
-    new CylinderGeometry(0.85, 0.85, 0.3, 40),
-    zinc,
-    16.4,
-    5.4,
-    0.12,
-  );
-  button.rotation.x = Math.PI / 2;
-  light(pve, 15.6, 3.4, 0.08, green, 5);
-  light(pve, 16.4, 3.4, 0.08, green, 7);
-  light(pve, 17.2, 3.4, 0.08, led("#ffb02e"), 9);
-  [-1.2, 0.2].forEach((y) => {
-    box(pve, 0.62, 1.4, 0.2, zinc, 16.4, y * 1.2, 0.03, 0.04);
-    box(pve, 0.4, 1.2, 0.24, usb, 16.4, y * 1.2, 0.04, 0);
-  });
-  const pt = print("pve", 1.35);
-  pt.position.set(14.9, -5.6, 0.06);
-  pve.add(pt);
+  box(lid, 44, 0.3, 40, steel, 0, ph / 2 - 0.25, -20.6, 0.05);
+  lamp2(tower, "led_power", 0);
+  lamp2(tower, "led_disk", 5);
+  lamp2(tower, "led_net", 7);
+  lamp2(tower, "led_disk2", 9);
+  lamp2(tower, "led_back_l", 0);
+  lamp2(tower, "led_back_r", 8);
+  label(pve, "pve", 16.4, -5.6, 0.18, 1.15);
 
   vent(8.5, 0.5);
   vent(7, 0.5);
@@ -1581,17 +1024,18 @@ export function createRack(
   // The Pi and the laptop have ports you can see; the others plug in at the back.
   const ends: Record<string, [number, number, number][]> = {
     iris: [
-      [-24, -2.3, -7],
-      [-20.5, -2.45, -2.4],
-      [-14, -2.5, 0.6],
-      [-10.4, -2.1, 0.9],
-      [-9.7, -1.75, -1.2],
-      [-10.05, -1.75, -2.7],
+      [-24.4, -2.2, -5],
+      [-21.8, -2.45, -0.6],
+      [-17, -2.4, 2.4],
+      [-13.6, -1.9, 3.1],
+      [-12.7, -1.35, 1.7],
+      [-13.2, -1.27, -0.7],
     ],
     hermes: [
-      [-24.5, 0.6, -5],
-      [-21, 0.1, -4.4],
-      [-18.3, -0.05, -4.2],
+      [-25.4, 0.5, -8],
+      [-24.2, 0.05, -15.4],
+      [-22.2, 0, -17.1],
+      [-19.7, 0, -17.2],
     ],
   };
   const cableInfo = [
@@ -1764,40 +1208,119 @@ export function createRack(
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = BASE - 5.45;
   scene.add(contact);
-  // The strip itself, and the warm light it leaves on the floor.
-  const bar = add(
-    root,
-    new BoxGeometry(FACE - 3, 0.5, 0.5),
-    new MeshBasicMaterial({ color: new Color("#ffc37a").multiplyScalar(2.6) }),
-    0,
-    mid + H / 2 - 0.35,
-    FRONT + 0.9,
-  );
-  bar.castShadow = bar.receiveShadow = false;
+  // At night a lamp hangs over the rack, on a cord from somewhere above.
+  const pendant = new Group();
+  pendant.position.set(0, LAMP.y, LAMP.z);
+  root.add(pendant);
+  {
+    const curve = (points: [number, number][]) =>
+      new LatheGeometry(
+        new SplineCurve(points.map(([x, y]) => new Vector2(x, y))).getPoints(
+          points.length * 8,
+        ),
+        96,
+      );
+    const enamel = new MeshPhysicalMaterial({
+      color: "#1a1b1d",
+      roughness: 0.32,
+      metalness: 0.2,
+      clearcoat: 0.6,
+      clearcoatRoughness: 0.25,
+    });
+    const hang = (m: Mesh) => {
+      m.castShadow = m.receiveShadow = false;
+      m.userData.keep = true;
+      m.raycast = () => {};
+      return m;
+    };
+    const parts = (g: BufferGeometry, m: Material, y = 0) =>
+      hang(add(pendant, g, m, 0, y));
+    // Shade: a spun dome with a rolled rim, warm white inside.
+    parts(
+      curve([
+        [13.1, 0],
+        [13.35, 0.12],
+        [13.35, 0.4],
+        [13.05, 0.5],
+        [12.5, 2],
+        [11.2, 4.3],
+        [9, 6.4],
+        [6.2, 7.8],
+        [3.4, 8.5],
+        [2.5, 9],
+        [2.4, 11.6],
+        [2.1, 12.2],
+        [0.9, 12.5],
+        [0.8, 13.4],
+        [0, 13.5],
+      ]),
+      enamel,
+    );
+    parts(
+      curve([
+        [0, 8.2],
+        [3.2, 8.1],
+        [6, 7.4],
+        [8.7, 6],
+        [10.9, 4],
+        [12.2, 1.9],
+        [13.1, 0],
+      ]),
+      new MeshBasicMaterial({
+        color: new Color("#ffb469").multiplyScalar(1.5),
+        side: DoubleSide,
+      }),
+    );
+    parts(
+      new SphereGeometry(2.7, 40, 28),
+      new MeshBasicMaterial({ color: new Color("#ffd9a0").multiplyScalar(5) }),
+      3.4,
+    );
+    parts(
+      new CylinderGeometry(0.22, 0.22, 90, 14),
+      new MeshStandardMaterial({ color: "#0f1011", roughness: 0.8 }),
+      58,
+    );
+  }
   const pool = document.createElement("canvas");
   pool.width = pool.height = 256;
   {
     const g = pool.getContext("2d")!,
       f = g.createRadialGradient(128, 128, 0, 128, 128, 128);
-    f.addColorStop(0, "rgba(255,176,92,0.55)");
-    f.addColorStop(0.45, "rgba(255,164,78,0.2)");
-    f.addColorStop(1, "rgba(255,160,70,0)");
+    f.addColorStop(0, "rgba(255,160,70,0.6)");
+    f.addColorStop(0.45, "rgba(255,140,50,0.2)");
+    f.addColorStop(1, "rgba(255,130,40,0)");
     g.fillStyle = f;
     g.fillRect(0, 0, 256, 256);
   }
+  const poolMap = new CanvasTexture(pool);
+  poolMap.colorSpace = SRGBColorSpace;
   const lit = new Mesh(
-    new PlaneGeometry(W * 2, D * 1.7),
+    new PlaneGeometry(W * 2.4, D * 2),
     new MeshBasicMaterial({
-      map: new CanvasTexture(pool),
+      map: poolMap,
       transparent: true,
-      opacity: 0.8,
+      opacity: 0.85,
       depthWrite: false,
     }),
   );
   lit.rotation.x = -Math.PI / 2;
-  lit.position.set(0, BASE - 5.42, D / 2 + 8);
-  scene.add(lit);
-  lit.visible = bar.visible = false;
+  lit.position.set(0, BASE - 5.42, LAMP.z);
+  // Light catching the air around the bulb.
+  const halo = new Mesh(
+    new PlaneGeometry(64, 64),
+    new MeshBasicMaterial({
+      map: poolMap,
+      transparent: true,
+      opacity: 0.55,
+      depthWrite: false,
+    }),
+  );
+  halo.position.set(0, LAMP.y + 2, LAMP.z);
+  halo.raycast = () => {};
+  scene.add(lit, halo);
+  const nightOnly = [lit, halo, pendant];
+  nightOnly.forEach((o) => (o.visible = false));
   // A soft shadow for the machine that is out, on its own layer.
   const under = new Mesh(
     new PlaneGeometry(1, 1),
@@ -1859,11 +1382,6 @@ export function createRack(
     down.clear();
     boxes.forEach((m) => !m.up && down.add(shownName(m.name)));
     const nodes = rack.machines.filter((m) => m.kind === "node");
-    nodeRows = nodes.map((m) => ({
-      name: m.name,
-      up: m.up,
-      role: m.role === "Control plane" ? "control-plane" : "worker",
-    }));
     status = {
       live,
       healthy: rack.state !== "degraded",
@@ -1871,8 +1389,8 @@ export function createRack(
       up: nodes.filter((m) => m.up).length,
       pods: nodes.reduce((sum, m) => sum + (m.pods ?? 0), 0),
     };
+    terminal.update(rack, live);
     paintPhone();
-    paintLaptop();
     shareLight();
   }
 
@@ -2007,7 +1525,9 @@ export function createRack(
     return c * c * (3 - 2 * c);
   };
   const setLayer = (u: Unit, layer: number) =>
-    u.pivot.traverse((o) => o.layers.set(layer + (o.userData.live ? 2 : 0)));
+    u.pivot.traverse((o) => {
+      if (!o.userData.reach) o.layers.set(layer + (o.userData.live ? 2 : 0));
+    });
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
@@ -2069,9 +1589,10 @@ export function createRack(
             Math.min(u.p, to),
             Math.max(u.p, to),
           );
-      const nudgeTo =
-        !selected && (hovered === name || peeked === name) ? 1 : 0;
-      const nudged = nudgeTo !== u.nudge;
+      const nudgeTo = !selected && hovered === name ? 1 : 0;
+      const popTo = !selected && peeked === name ? 1 : 0;
+      const nudged = nudgeTo !== u.nudge || popTo !== u.pop;
+      u.pop = settle(u.pop, popTo, ease(6), 0.002);
       u.nudge = settle(u.nudge, nudgeTo, ease(9), 0.002);
       const slide = smooth(u.p / 0.45),
         lift = smooth((u.p - 0.28) / 0.72);
@@ -2080,9 +1601,10 @@ export function createRack(
         bay.group.position.z =
           FRONT +
           bay.reach * slide +
-          (bay.reach ? u.nudge * (peeked === name ? 9 : 2.5) : 0);
+          (bay.reach ? u.nudge * 2.5 + u.pop * 11 : 0);
       u.pivot.position.copy(u.rest);
-      if (!bay?.reach) u.pivot.position.z += u.nudge * 1.2;
+      if (!bay?.reach) u.pivot.position.z += u.nudge * 1.2 + u.pop * 8;
+      if (name === "phone") u.pivot.position.y += u.pop * 1.5;
       u.pivot.position.lerp(v.copy(stage).sub(u.home.position), lift);
       u.pivot.rotation.set(
         MathUtils.lerp(
@@ -2095,21 +1617,28 @@ export function createRack(
           a - u.pose[0] + turn.unitAt + lean.x * 0.13,
           lift,
         ),
-        0,
+        MathUtils.lerp(u.tilt.z, 0, lift),
       );
       if (lift > 0 !== u.lift > 0) setLayer(u, lift > 0 ? 1 : 0);
       u.lift = lift;
       focus = Math.max(focus, lift);
       if (u.p !== before || nudged) still = 0;
       if (name === "hermes") {
-        lidHinge.rotation.x = -smooth((u.p - 0.55) / 0.45) * 1.92;
-        lapGlow.emissiveIntensity = smooth((u.p - 0.8) / 0.2) * 0.9;
+        lapLid.rotation.x = -smooth((u.p - 0.55) / 0.45) * 1.92;
+        lapGlow.emissiveIntensity = smooth((u.p - 0.8) / 0.2);
+        if (u.p > 0.6 && before <= 0.6) terminal.restart();
+        if (u.p > 0.6 && terminal.step(dt)) lapMap.needsUpdate = true;
       }
       if (name === "iris") piLid.position.y = smooth((u.p - 0.65) / 0.35) * 2.6;
     });
     // Leads come unplugged from whatever is moving.
     const loose = (name: string) =>
-      1 - MathUtils.clamp(units.get(name)!.p * 6, 0, 1);
+      1 -
+      MathUtils.clamp(
+        Math.max(units.get(name)!.p * 6, units.get(name)!.pop * 4),
+        0,
+        1,
+      );
     cables.forEach(({ material }, name) => {
       material.opacity = Math.min(
         loose("switch"),
@@ -2132,7 +1661,7 @@ export function createRack(
       (mesh.material as MeshStandardMaterial).emissiveIntensity = !on
         ? 0
         : lit
-          ? 2.2
+          ? 1.25
           : 0.06;
     });
     if (!options.reduced && !down.has("pve")) {
@@ -2165,15 +1694,15 @@ export function createRack(
       smooth(Math.abs(turn.rackAt) / 1.2),
     );
     const far = Math.max(
-      (isOpen ? 88 : 98) / (2 * tan),
+      (dark ? 104 : isOpen ? 88 : 98) / (2 * tan),
       spread / (2 * tan * camera.aspect),
     );
     goal.set(
       (isOpen ? -8 : 0) * Math.max(0, Math.cos(turn.rackAt)),
-      mid + 0.5,
+      mid + (dark ? 7 : 0.5),
       4 * Math.max(0, Math.cos(turn.rackAt)),
     );
-    const e = 0.16 + turn.tipAt + lean.y * 0.035;
+    const e = (dark ? 0.045 : 0.16) + turn.tipAt + lean.y * 0.035;
     goalEye
       .set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e))
       .multiplyScalar(far)
@@ -2194,6 +1723,7 @@ export function createRack(
     }
     camera.position.copy(eye);
     camera.lookAt(look);
+    halo.quaternion.copy(camera.quaternion);
 
     if (
       Math.abs(turn.rack - turn.rackAt) +
@@ -2265,6 +1795,16 @@ export function createRack(
   // Fans turn on their own layer, so they are always sharp and at one speed.
   [...fans, spin].forEach((g) =>
     g.traverse((o) => {
+      if (o.userData.reach) return;
+      // Nothing shades this layer, and these sit deep inside: so darker paint.
+      if (o instanceof Mesh) {
+        o.material = (o.material as MeshStandardMaterial).clone();
+        (o.material as MeshStandardMaterial).color.multiplyScalar(
+          g === spin ? 0.6 : 0.3,
+        );
+        (o.material as MeshStandardMaterial).envMapIntensity =
+          g === spin ? 0.6 : 0.25;
+      }
       o.userData.live = true;
       o.layers.set(2);
       o.castShadow = o.receiveShadow = false;
@@ -2274,13 +1814,11 @@ export function createRack(
   shareLight();
   resize();
   paintPhone();
-  paintLaptop();
   void Promise.all([
     document.fonts.load('600 40px "Geist Variable"'),
     document.fonts.load('500 40px "Geist Mono Variable"'),
   ]).then(() => {
     paintPhone();
-    paintLaptop();
   });
   let running = false,
     last = 0;
@@ -2437,9 +1975,9 @@ export function createRack(
     night(on) {
       if (on === dark) return;
       dark = on;
-      scene.environmentIntensity = on ? 0.42 : 1.3;
+      scene.environmentIntensity = on ? NIGHT : DAY;
       contact.visible = !on;
-      lit.visible = bar.visible = on;
+      nightOnly.forEach((o) => (o.visible = on));
       still = 0;
     },
     setOff(names) {
