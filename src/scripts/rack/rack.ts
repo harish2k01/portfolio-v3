@@ -1727,6 +1727,22 @@ export function createRack(
     goalEye = new Vector3(),
     stage = new Vector3(),
     v = new Vector3();
+  // A slow computer gets fewer pixels and smaller shadows instead of a slideshow.
+  let slow = false,
+    pace = 0.016,
+    counted = 0;
+  function watch(gap: number) {
+    if (slow || gap > 0.4 || ++counted < 30) return;
+    pace += (gap - pace) * 0.05;
+    if (pace < 0.03) return;
+    slow = true;
+    for (const { light } of [key, side, sky]) {
+      light.shadow.mapSize.setScalar(1024);
+      light.shadow.map?.dispose();
+      light.shadow.map = null;
+    }
+    resize();
+  }
   let still = 0,
     ticks = 0;
   const wasEye = new Vector3(),
@@ -1743,7 +1759,7 @@ export function createRack(
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(2, devicePixelRatio));
+    renderer.setPixelRatio(Math.min(slow ? 1 : 2, devicePixelRatio));
     renderer.setSize(w, h, false);
     developer.resize(renderer.domElement.width, renderer.domElement.height);
     still = 0;
@@ -1909,7 +1925,7 @@ export function createRack(
     wasLook.copy(look);
     still++;
     // Phones draw every third frame once the picture has settled.
-    if (coarse && still > 160 && ++ticks % 3) return;
+    if ((coarse || slow) && still > 160 && ++ticks % 3) return;
     const n = still > 2 ? still : 0;
     const { width: pw, height: ph } = developer.frame;
     if (n) {
@@ -1962,6 +1978,7 @@ export function createRack(
     last = 0;
   const loop = (n: number) => {
     if (!running) return;
+    watch((n - last) / 1000);
     step(Math.min(0.05, (n - last) / 1000 || 0));
     last = n;
     requestAnimationFrame(loop);
