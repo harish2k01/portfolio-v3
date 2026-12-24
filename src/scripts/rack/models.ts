@@ -14,10 +14,10 @@ import {
   MeshPhysicalMaterial,
   MeshStandardMaterial,
   TextureLoader,
+  Texture,
   Vector3,
   type BufferGeometry,
   type DataTexture,
-  type Texture,
 } from "three";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -96,6 +96,20 @@ export interface Models {
   worn: Texture;
 }
 
+/** Unpacks the picture away from the page, where the browser can do that. */
+async function picture(url: string): Promise<Texture> {
+  try {
+    const file = await (await fetch(url)).blob();
+    const texture = new Texture(
+      await createImageBitmap(file, { colorSpaceConversion: "none" }),
+    );
+    texture.needsUpdate = true;
+    return texture;
+  } catch {
+    return new TextureLoader().loadAsync(url);
+  }
+}
+
 export async function loadModels(): Promise<Models> {
   const draco = new DRACOLoader().setDecoderPath({
     js: decoderJs,
@@ -110,7 +124,7 @@ export async function loadModels(): Promise<Models> {
   async function load(name: ModelName) {
     const [{ scene }, shade] = await Promise.all([
       loader.loadAsync(url(`${name}.glb`)),
-      new TextureLoader().loadAsync(url(`${name}.webp`)),
+      picture(url(`${name}.webp`)),
     ]);
     shade.flipY = false;
     shade.channel = 1;

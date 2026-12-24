@@ -82,6 +82,19 @@ export function createDeveloper(renderer: WebGLRenderer) {
   return {
     frame,
     floorFrame,
+    /** Builds its own programs ahead of time. */
+    async prepare() {
+      for (const [material, to] of [
+        [mix, live],
+        [show, null],
+      ] as const) {
+        quad.material = material;
+        renderer.setRenderTarget(to);
+        const done = renderer.compileAsync(scene, camera);
+        renderer.setRenderTarget(null);
+        await done.catch(() => {});
+      }
+    },
     /** Adds the frame of the floor to its average, and hands that back. */
     addFloor(share: number) {
       mix.uniforms.a.value = floorKept.texture;

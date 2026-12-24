@@ -213,6 +213,7 @@ function worn() {
   return t;
 }
 
+const makers = new WeakMap<WebGLRenderer, PMREMGenerator>();
 /**
  * The room the car reflects: a white cyclorama with a long light overhead and
  * a dark floor, or a night road. A crisp horizon is what makes metal read as metal.
@@ -312,10 +313,10 @@ export function studio(renderer: WebGLRenderer, dark = false): Texture {
     panel(4, 3, -5, 4, 12, 2.2);
     panel(4, 3, 5, 4, -12, 2.2);
   }
-  const make = new PMREMGenerator(renderer);
-  const out = make.fromScene(room, 0.004).texture;
-  make.dispose();
-  return out;
+  // Kept, because its programs are slow to build and serve day and night.
+  let make = makers.get(renderer);
+  if (!make) makers.set(renderer, (make = new PMREMGenerator(renderer)));
+  return make.fromScene(room, 0.004).texture;
 }
 
 export interface Car {

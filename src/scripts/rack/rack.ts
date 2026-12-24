@@ -53,6 +53,7 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
+import { breathe, sendTextures } from "../warm";
 import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
 import { pointQuickly } from "./pointing";
@@ -98,7 +99,7 @@ export interface RackModel {
   select(name: string | null): void;
   open(on: boolean): void;
   setRack(rack: Rack, live: boolean): void;
-  night(on: boolean): void;
+  night(on: boolean): Promise<void>;
   /** Where a machine is on the canvas, in CSS pixels. */
   anchor(name: string): { x: number; y: number } | null;
   peek(name: string | null): void;
@@ -2163,6 +2164,28 @@ export function createRack(
     lively(focus);
     developer.present(ready);
   }
+  let prepared = false,
+    wanted = false;
+  /** Builds every program for day or night, without holding up the page. */
+  async function programs(night: boolean) {
+    const was = bulb.visible,
+      layers = camera.layers.mask;
+    // Programs depend on the lights and on where they draw to.
+    bulb.visible = night;
+    camera.layers.enableAll();
+    renderer.setRenderTarget(developer.frame);
+    const jobs = [
+      renderer.compileAsync(scene, camera),
+      ...[
+        new Mesh(catcher.geometry, mask),
+        new InstancedMesh(catcher.geometry, mask, 1),
+      ].map((o) => renderer.compileAsync(o, camera, scene)),
+    ];
+    renderer.setRenderTarget(null);
+    camera.layers.mask = layers;
+    bulb.visible = was;
+    await Promise.all(jobs).catch(() => {});
+  }
   function shareLight() {
     scene.traverse((o) => {
       const m = (o as Mesh).material as MeshStandardMaterial | undefined;
@@ -2379,8 +2402,14 @@ export function createRack(
       }
     },
     setRack,
-    night(on) {
+    async night(on) {
+      wanted = on;
       if (on === dark) return;
+      // The lamp changes every program: have them ready before it goes on.
+      if (prepared) {
+        await programs(on);
+        if (wanted !== on || dark === on) return;
+      }
       dark = on;
       scene.environmentIntensity = on ? NIGHT : DAY;
       contact.visible = floor.visible = !on;
@@ -2389,17 +2418,22 @@ export function createRack(
     },
     /** Has the graphics card get ready without holding up the page. */
     async prepare() {
-      camera.layers.enableAll();
-      // Shaders depend on where they draw to, so say so before compiling.
-      renderer.setRenderTarget(developer.frame);
-      const compiled = renderer.compileAsync(scene, camera);
-      renderer.setRenderTarget(null);
-      await compiled.catch(() => {});
+      await Promise.all([
+        programs(dark),
+        developer.prepare(),
+        sendTextures(renderer, scene),
+      ]);
+      await breathe();
       step(0);
+      await breathe();
       // Send every part over now, not at the moment it first shows up.
-      const hidden: Object3D[] = [];
+      const hidden: Object3D[] = [],
+        whole: Object3D[] = [];
       scene.traverse((o) => {
-        if (o.visible) return;
+        if (o.frustumCulled) whole.push(o);
+        o.frustumCulled = false;
+        // Not the lamp: one more light would mean other programs for everything.
+        if (o.visible || o === bulb) return;
         hidden.push(o);
         o.visible = !(nightOnly as Object3D[]).includes(o);
       });
@@ -2407,7 +2441,12 @@ export function createRack(
       renderer.setRenderTarget(developer.frame);
       renderer.render(scene, camera);
       hidden.forEach((o) => (o.visible = false));
-      for (let i = 0; i < 6; i++) shadeFloor(++floorIndex);
+      whole.forEach((o) => (o.frustumCulled = true));
+      for (let i = 0; i < 6; i++) {
+        await breathe();
+        shadeFloor(++floorIndex);
+      }
+      prepared = true;
     },
     shelf: slideShelf,
     turn(by) {

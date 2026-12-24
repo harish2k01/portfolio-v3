@@ -1,5 +1,6 @@
 // The DeLorean in the corner: a small live 3D view that turns until it is picked.
 import { softly } from "../soft";
+import { breathe, sendTextures } from "../warm";
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
@@ -21,10 +22,12 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.toneMapping = ACESFilmicToneMapping;
   const scene = new Scene();
-  const day = studio(renderer);
-  let dusk: Texture | null = null,
-    dark = false;
-  scene.environment = day;
+  let day: Texture | null = null,
+    dusk: Texture | null = null,
+    dark = document.documentElement.dataset.theme === "night";
+  const room = () =>
+    dark ? (dusk ??= studio(renderer, true)) : (day ??= studio(renderer));
+  scene.environment = room();
   scene.environmentIntensity = 1.1;
   const camera = new PerspectiveCamera(12.5, 1, 1, 60);
   camera.position.set(0, 3.3, 14.6);
@@ -120,7 +123,15 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
     requestAnimationFrame(loop);
   };
   size();
+  await renderer.compileAsync(scene, camera).catch(() => {});
+  await sendTextures(renderer, scene);
+  await breathe();
   draw();
+  // The other theme's room, before anybody asks for it.
+  setTimeout(() => {
+    day ??= studio(renderer);
+    dusk ??= studio(renderer, true);
+  }, 1500);
   new ResizeObserver(() => {
     size();
     draw();
@@ -128,8 +139,7 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   return {
     night(on: boolean) {
       dark = on;
-      if (on) dusk ??= studio(renderer, true);
-      scene.environment = on ? dusk : day;
+      scene.environment = room();
       scene.environmentIntensity = on ? 1.7 : 1.1;
       sun.intensity = on ? 0.5 : 1.1;
       sun.color.set(on ? "#ffc987" : "#fff");

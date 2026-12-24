@@ -133,6 +133,9 @@ export function mountRack(
         },
       });
       model.setRack(rack, live);
+      const night = () =>
+        void model.night(document.documentElement.dataset.theme === "night");
+      night();
       await model.prepare();
       view.model = model;
       model.setRack(rack, live);
@@ -147,9 +150,6 @@ export function mountRack(
           },
           { passive: true },
         );
-      const night = () =>
-        model.night(document.documentElement.dataset.theme === "night");
-      night();
       addEventListener("themechange", night);
       if (view.selected) {
         const name = view.selected;
