@@ -48,6 +48,7 @@ import tall from "../assets/film/tall.mp4";
 </div>
 
 <script>
+  import { again } from "../scripts/again";
   const corner = document.querySelector<HTMLElement>("[data-corner]")!;
   const button = corner.querySelector("button")!;
   const canvas = corner.querySelector("canvas")!;
@@ -70,7 +71,7 @@ import tall from "../assets/film/tall.mp4";
       const rack = document.querySelector<HTMLElement>("[data-rack]");
       for (let i = 0; rack && i < 40 && !("built" in rack.dataset); i++)
         await new Promise((done) => setTimeout(done, 250));
-      const { cornerCar } = await import("../scripts/car/corner");
+      const { cornerCar } = await again(() => import("../scripts/car/corner"));
       await document.fonts.load('700 40px "Geist Variable"');
       car = await cornerCar(canvas, reduced.matches);
       corner.dataset.ready = "";

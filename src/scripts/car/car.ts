@@ -37,6 +37,7 @@ import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 
 import shadeUrl from "./shade.bin?url";
+import { fetchAgain } from "../again";
 
 export const LENGTH = 4.2;
 const FRONT_AXLE = 0.94,
@@ -1226,10 +1227,8 @@ export const roll = (car: Car, metres: number) =>
 /** The shading is worked out ahead of time by bake.ts. */
 export const loadCar = async () => {
   try {
-    const reply = await fetch(shadeUrl);
-    return buildCar(
-      reply.ok ? new Uint8Array(await reply.arrayBuffer()) : undefined,
-    );
+    const reply = await fetchAgain(shadeUrl);
+    return buildCar(new Uint8Array(await reply.arrayBuffer()));
   } catch {
     return buildCar();
   }

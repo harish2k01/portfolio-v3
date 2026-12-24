@@ -1,4 +1,5 @@
 // Puts the 3D rack on a page: loading, tooltips, hints and pausing off screen.
+import { again } from "../again";
 import type { RackModel } from "./rack";
 import { lastKnown, type Rack } from "../../lib/rack";
 
@@ -65,8 +66,7 @@ export function mountRack(
     root.dataset.ready = "flat";
     root.dataset.built = "";
     back.hidden = tip.hidden = true;
-    note.textContent =
-      "Your browser can’t draw the 3D version, so here’s a picture.";
+    note.textContent = "The 3D version didn’t load, so here’s a picture.";
   }
   function hint() {
     if (root.dataset.ready === "flat") return;
@@ -106,8 +106,8 @@ export function mountRack(
     try {
       await (window as { pageArrived?: Promise<void> }).pageArrived;
       const [{ createRack }, models] = await Promise.all([
-        import("./rack"),
-        import("./models").then(({ loadModels }) => loadModels()),
+        again(() => import("./rack")),
+        again(() => import("./models")).then(({ loadModels }) => loadModels()),
         document.fonts.load('600 40px "Geist Variable"'),
         document.fonts.load('500 40px "Geist Mono Variable"'),
       ]);

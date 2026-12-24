@@ -25,6 +25,7 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import decoderJs from "three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url";
 import decoderWasm from "three/addons/libs/draco/gltf/draco_decoder.wasm?url";
 import studioUrl from "../../assets/models/studio.hdr?url";
+import { again, fetchAgain } from "../again";
 import { coat, realSize, wear } from "./surfaces";
 
 const files = import.meta.glob<string>("../../assets/models/*.{glb,webp}", {
@@ -99,7 +100,7 @@ export interface Models {
 /** Unpacks the picture away from the page, where the browser can do that. */
 async function picture(url: string): Promise<Texture> {
   try {
-    const file = await (await fetch(url)).blob();
+    const file = await (await fetchAgain(url)).blob();
     const texture = new Texture(
       await createImageBitmap(file, { colorSpaceConversion: "none" }),
     );
@@ -111,11 +112,19 @@ async function picture(url: string): Promise<Texture> {
 }
 
 export async function loadModels(): Promise<Models> {
-  const draco = new DRACOLoader().setDecoderPath({
-    js: decoderJs,
-    wasm: decoderWasm,
-  } as never);
-  const loader = new GLTFLoader().setDRACOLoader(draco);
+  // The unpacker is fetched here, because it would not try twice by itself.
+  const local = async (url: string) =>
+    URL.createObjectURL(await (await fetchAgain(url)).blob());
+  const tools = Promise.all([local(decoderJs), local(decoderWasm)]);
+  const ready = tools.then(([js, wasm]) => {
+    const draco = new DRACOLoader().setDecoderPath({ js, wasm } as never);
+    return { draco, loader: new GLTFLoader().setDRACOLoader(draco) };
+  });
+  const shape = async (from: string) => {
+    const file = fetchAgain(from).then((reply) => reply.arrayBuffer());
+    const { loader } = await ready;
+    return loader.parseAsync(await file, "");
+  };
   const url = (file: string) => files[`../../assets/models/${file}`];
   const grain = coat(512, 5200, 6, 4.2),
     worn = wear();
@@ -123,7 +132,7 @@ export async function loadModels(): Promise<Models> {
 
   async function load(name: ModelName) {
     const [{ scene }, shade] = await Promise.all([
-      loader.loadAsync(url(`${name}.glb`)),
+      shape(url(`${name}.glb`)),
       picture(url(`${name}.webp`)),
     ]);
     shade.flipY = false;
@@ -225,11 +234,12 @@ export async function loadModels(): Promise<Models> {
     shapes.set(name, { root, parts, lamps });
   }
   const [studio] = await Promise.all([
-    new HDRLoader().loadAsync(studioUrl),
+    again(() => new HDRLoader().loadAsync(studioUrl)),
     ...NAMES.map(load),
   ]);
   studio.mapping = EquirectangularReflectionMapping;
-  draco.dispose();
+  (await ready).draco.dispose();
+  (await tools).forEach((file) => URL.revokeObjectURL(file));
   return {
     studio,
     grain,
