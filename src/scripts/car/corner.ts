@@ -1,6 +1,7 @@
 // The DeLorean in the corner: a small live 3D view that turns until it is picked.
 import { softly } from "../soft";
-import { breathe, sendTextures } from "../warm";
+import { breathe } from "../breathe";
+import { sendTextures } from "../warm";
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
@@ -28,6 +29,7 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   const room = () =>
     dark ? (dusk ??= studio(renderer, true)) : (day ??= studio(renderer));
   scene.environment = room();
+  await breathe();
   scene.environmentIntensity = 1.1;
   const camera = new PerspectiveCamera(12.5, 1, 1, 60);
   camera.position.set(0, 3.3, 14.6);
@@ -36,6 +38,7 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   sun.position.set(-3, 6, 4);
   scene.add(sun);
   const car = await loadCar();
+  await breathe();
   scene.add(car.group);
   car.group.add(groundShadow(0.5));
   // Headlights: a glow at each lamp and the light they throw on the ground.
@@ -128,8 +131,9 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   await breathe();
   draw();
   // The other theme's room, before anybody asks for it.
-  setTimeout(() => {
+  setTimeout(async () => {
     day ??= studio(renderer);
+    await breathe();
     dusk ??= studio(renderer, true);
   }, 1500);
   new ResizeObserver(() => {

@@ -53,7 +53,8 @@ import {
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { breathe, sendTextures } from "../warm";
+import { breathe } from "../breathe";
+import { sendTextures } from "../warm";
 import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
 import { MASK, outline } from "./outline";
@@ -141,11 +142,12 @@ function print(text: string, height: number, color = "#c9ccd0", weight = 600) {
   return m;
 }
 
-export function createRack(
+/** Builds in stages, so the page keeps moving meanwhile. */
+export async function createRack(
   canvas: HTMLCanvasElement,
   models: Models,
   options: RackOptions,
-): RackModel {
+): Promise<RackModel> {
   const renderer = new WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(2, devicePixelRatio));
   renderer.autoClear = false;
@@ -430,6 +432,7 @@ export function createRack(
     });
   }
 
+  await breathe();
   // ---- Cabinet
   const mid = BASE + H / 2;
   box(root, 2, H + 6, D, steel, -W / 2 + 1, mid, 0, 0.3);
@@ -507,6 +510,7 @@ export function createRack(
     root.add(holes);
   });
 
+  await breathe();
   // ---- Equipment
   const drawers = new Map<string, { group: Group; reach: number }>();
   const SHELF_REACH = 15;
@@ -1063,6 +1067,7 @@ export function createRack(
   vent(8.5, 0.5);
   vent(7, 0.5);
 
+  await breathe();
   // ---- Patch cables: switch port, down the side gap, then into the machine
   const world = (name: string, x: number, y: number, z: number) =>
     drawers
@@ -1240,6 +1245,7 @@ export function createRack(
     });
   });
 
+  await breathe();
   // ---- Glass door, hinged on the left
   const door = new Group();
   door.position.set(-W / 2 + 0.6, mid, D / 2 + 0.7);
@@ -1516,6 +1522,7 @@ export function createRack(
   under.layers.set(1);
   scene.add(under);
 
+  await breathe();
   // ---- Live state
   const down = new Set<string>();
   /** How hard each machine is working right now, 0 to 1. */
@@ -1586,6 +1593,7 @@ export function createRack(
   pointQuickly(root);
   bake(root);
 
+  await breathe();
   // ---- Movement
   const veilScene = new Scene(),
     veilCamera = new OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -1613,6 +1621,7 @@ export function createRack(
     shelfAt = 0,
     shelfNudge = 0;
   const onShelf = (name: string | null) => name === "iris" || name === "phone";
+  await breathe();
   // ---- Coming together: the machines arrive from the bottom up, then the
   // cables, then the power, and at last the door closes.
   const STAGGER = 0.14,
@@ -2240,18 +2249,20 @@ export function createRack(
     requestAnimationFrame(loop);
   };
 
+  await breathe();
   // ---- Pointer: drag to turn, click to take out
   const ray = new Raycaster(),
     spot = new Vector2();
   ray.layers.enableAll();
-  function aim(e: PointerEvent) {
+  type Spot = Pick<PointerEvent, "clientX" | "clientY">;
+  function aim(e: Spot) {
     const r = canvas.getBoundingClientRect();
     spot.set(
       ((e.clientX - r.left) / r.width) * 2 - 1,
       1 - ((e.clientY - r.top) / r.height) * 2,
     );
   }
-  function hit(e: PointerEvent) {
+  function hit(e: Spot) {
     aim(e);
     ray.setFromCamera(spot, camera);
     const pool = selected ? [units.get(selected)!.pivot] : root.children;
@@ -2341,6 +2352,16 @@ export function createRack(
     if (!tap) return;
     options.onTouch?.();
     let name = hit(e);
+    // A finger is less precise than a mouse, so look right around it as well.
+    if (!name && !selected && e.pointerType === "touch")
+      for (let i = 0; i < 16 && !name; i++) {
+        const far = i < 8 ? 9 : 18,
+          turned = (i * Math.PI) / 4;
+        name = hit({
+          clientX: e.clientX + Math.cos(turned) * far,
+          clientY: e.clientY + Math.sin(turned) * far,
+        });
+      }
     // A tap on the shelf itself means whichever of the two is closest.
     if (shelf && !selected && name === "shelf") {
       const box = canvas.getBoundingClientRect();
