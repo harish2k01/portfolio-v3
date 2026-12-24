@@ -94,21 +94,67 @@ import tall from "../assets/film/tall.mp4";
   if (document.readyState === "complete") idle();
   else addEventListener("load", idle);
 
+  let opened = false;
   function toggle(open: boolean) {
-    menu.hidden = !open;
+    if (open === opened) return;
+    opened = open;
+    if (reduced.matches) menu.hidden = !open;
+    else pop(open);
     if (open) corner.removeAttribute("data-aside");
     button.setAttribute("aria-expanded", String(open));
     car?.hurry(open);
     if (open && !reduced.matches) fetchFilm();
   }
-  button.addEventListener("click", () => toggle(menu.hidden));
+  /** The menu grows out of the car, and shrinks back into it. */
+  function pop(open: boolean) {
+    menu.getAnimations().forEach((animation) => animation.cancel());
+    if (!open)
+      return void menu
+        .animate(
+          { opacity: 0, transform: "translateY(10px) scale(.92)" },
+          { duration: 170, easing: "ease-in" },
+        )
+        .finished.then(
+          () => (menu.hidden = !opened),
+          () => {}, // Opened again before it was gone.
+        );
+    menu.hidden = false;
+    menu.animate(
+      [
+        { opacity: 0, transform: "translateY(26px) scale(.7)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 420, easing: "cubic-bezier(.2,1.35,.35,1)" },
+    );
+    [...menu.children].forEach((row, i) =>
+      row.animate(
+        [
+          { opacity: 0, transform: "translateY(12px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        {
+          duration: 360,
+          delay: 90 + i * 55,
+          easing: "cubic-bezier(.2,.8,.2,1)",
+          fill: "backwards",
+        },
+      ),
+    );
+    canvas.animate(
+      [
+        { transform: "none" },
+        { transform: "scale(.93, .9)" },
+        { transform: "translateY(-7px) scale(1.03)" },
+        { transform: "none" },
+      ],
+      { duration: 460, easing: "ease-out" },
+    );
+  }
+  button.addEventListener("click", () => toggle(!opened));
   button.addEventListener("pointerenter", () => car?.hurry(true));
-  button.addEventListener(
-    "pointerleave",
-    () => menu.hidden && car?.hurry(false),
-  );
+  button.addEventListener("pointerleave", () => !opened && car?.hurry(false));
   document.addEventListener("click", (event) => {
-    if (!menu.hidden && !corner.contains(event.target as Node)) toggle(false);
+    if (opened && !corner.contains(event.target as Node)) toggle(false);
   });
   // On a phone it pulls over while the visitor scrolls down, and comes back
   // when they scroll up or reach the end, so it never sits on what they read.
@@ -120,7 +166,7 @@ import tall from "../assets/film/tall.mp4";
       up = scrollY < lastY - 4;
     if (!small.matches || end || (up && !corner.dataset.shy))
       corner.removeAttribute("data-aside");
-    else if (down && menu.hidden) corner.dataset.aside = "";
+    else if (down && !opened) corner.dataset.aside = "";
     if (up || down) lastY = scrollY;
   };
   // This page has buttons where the car would stand.
@@ -132,7 +178,7 @@ import tall from "../assets/film/tall.mp4";
   addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (stop) back();
-    else if (!menu.hidden) {
+    else if (opened) {
       toggle(false);
       button.focus();
     }
@@ -199,6 +245,7 @@ import tall from "../assets/film/tall.mp4";
     toggle(false);
     fetchFilm();
     trip.hidden = false;
+    trip.animate([{ opacity: 0 }, { opacity: 1 }], 380);
     document.documentElement.style.overflow = "hidden";
     others().forEach((el) => (el.inert = true));
     trip.querySelector('[role="status"]')!.textContent =
@@ -281,6 +328,7 @@ import tall from "../assets/film/tall.mp4";
     bottom: calc(100% + 6px);
     width: 268px;
     padding: 8px;
+    transform-origin: 62% 100%;
     border: 1px solid var(--line);
     border-radius: 12px;
     background: var(--raised);

@@ -82,29 +82,29 @@ def asphalt():
     t, b, new = nodes(m)
     at = new("ShaderNodeNewGeometry").outputs["Position"]
     stones = new("ShaderNodeTexVoronoi", inputs={"Scale": 95.0})
-    fine = new("ShaderNodeTexNoise", inputs={"Scale": 260.0, "Detail": 4.0})
-    wet = new("ShaderNodeTexNoise", inputs={"Scale": 0.42, "Detail": 7.0, "Roughness": 0.62})
+    wet = new("ShaderNodeTexNoise", inputs={"Scale": 0.42, "Detail": 2.5, "Roughness": 0.5})
     stretch = new("ShaderNodeMapping")
     stretch.inputs["Scale"].default_value = (1.7, 0.55, 1)
     t.links.new(at, stretch.inputs["Vector"])
-    for n in (stones, fine):
-        t.links.new(at, n.inputs["Vector"])
+    t.links.new(at, stones.inputs["Vector"])
     t.links.new(stretch.outputs[0], wet.inputs["Vector"])
-    pool = new("ShaderNodeMapRange", inputs={1: 0.5, 2: 0.6, 3: 0.0, 4: 1.0})
+    pool = new("ShaderNodeMapRange", inputs={1: 0.44, 2: 0.64, 3: 0.0, 4: 1.0}, interpolation_type="SMOOTHERSTEP")
     t.links.new(wet.outputs[0], pool.inputs[0])
-    rough = new("ShaderNodeMapRange", inputs={1: 0.0, 2: 1.0, 3: 0.36, 4: 0.035})
+    rough = new("ShaderNodeMapRange", inputs={1: 0.0, 2: 1.0, 3: 0.34, 4: 0.07})
     t.links.new(pool.outputs[0], rough.inputs[0])
     t.links.new(rough.outputs[0], b.inputs["Roughness"])
     dry = new("ShaderNodeMath", operation="SUBTRACT", inputs={0: 1.0})
     t.links.new(pool.outputs[0], dry.inputs[1])
-    depth = new("ShaderNodeMath", operation="MULTIPLY", inputs={1: 0.55})
+    # Only felt up close: further off, stones smaller than a pixel turn into
+    # glitter that no amount of cleaning removes.
+    near = new("ShaderNodeMapRange", inputs={1: 2.0, 2: 9.0, 3: 0.06, 4: 0.0})
+    t.links.new(new("ShaderNodeCameraData").outputs["View Distance"], near.inputs[0])
+    depth = new("ShaderNodeMath", operation="MULTIPLY")
     t.links.new(dry.outputs[0], depth.inputs[0])
-    both = new("ShaderNodeMath", operation="ADD")
-    t.links.new(stones.outputs["Distance"], both.inputs[0])
-    t.links.new(fine.outputs[0], both.inputs[1])
+    t.links.new(near.outputs[0], depth.inputs[1])
     bump = new("ShaderNodeBump", inputs={"Distance": 0.004})
     t.links.new(depth.outputs[0], bump.inputs["Strength"])
-    t.links.new(both.outputs[0], bump.inputs["Height"])
+    t.links.new(stones.outputs["Distance"], bump.inputs["Height"])
     t.links.new(bump.outputs[0], b.inputs["Normal"])
     b.inputs["Specular IOR Level"].default_value = 0.6
     return m
@@ -330,7 +330,7 @@ def arc(a, b, wild, thick, forks=2):
     s.points.add(len(pts) - 1)
     for i, p in enumerate(pts):
         s.points[i].co = (*p, 1)
-        s.points[i].radius = 1 - 0.55 * i / len(pts)
+        s.points[i].radius = 1 - 0.92 * (i / len(pts)) ** 1.5
     c.materials.append(bolt)
     ob = link(bpy.data.objects.new("arc", c))
     out = [ob]
@@ -527,12 +527,15 @@ for d in prefs.devices:
 c.device = "GPU"
 c.samples = SAMPLES
 c.use_adaptive_sampling = True
-c.adaptive_threshold = 0.04
+c.adaptive_threshold = 0.02
 c.use_denoising = True
-c.denoiser = "OPTIX"
+c.denoiser = "OPENIMAGEDENOISE"
+c.denoising_input_passes = "RGB"
+c.denoising_quality = "HIGH"
+c.denoising_use_gpu = True
 c.max_bounces, c.volume_bounces, c.transparent_max_bounces = 6, 0, 96
-c.sample_clamp_indirect = 5
-c.sample_clamp_direct = 30
+c.sample_clamp_indirect = 2
+c.sample_clamp_direct = 14
 c.caustics_reflective = c.caustics_refractive = False
 r.use_motion_blur = True
 r.motion_blur_shutter = 0.5

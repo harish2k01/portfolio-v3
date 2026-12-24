@@ -74,8 +74,23 @@ export function createDeveloper(renderer: WebGLRenderer) {
     mix.uniforms.share.value = share;
     draw(mix, to);
   };
+  // The shadow on the floor is averaged by itself, seen from straight above.
+  // It does not depend on where the camera is, so it stays soft on the move.
+  const floorFrame = new WebGLRenderTarget(640, 640, { type: HalfFloatType });
+  let floorKept = floorFrame.clone(),
+    floorNext = floorFrame.clone();
   return {
     frame,
+    floorFrame,
+    /** Adds the frame of the floor to its average, and hands that back. */
+    addFloor(share: number) {
+      mix.uniforms.a.value = floorKept.texture;
+      mix.uniforms.b.value = floorFrame.texture;
+      mix.uniforms.share.value = share;
+      draw(mix, floorNext);
+      [floorKept, floorNext] = [floorNext, floorKept];
+      return floorKept.texture;
+    },
     resize(w: number, h: number) {
       [frame, live, kept, next].forEach((t) => t.setSize(w, h));
     },

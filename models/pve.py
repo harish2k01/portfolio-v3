@@ -188,7 +188,6 @@ def drives():
         for s in (-1, 1):
             plate(rrect(0, 0, 14.2, 9.6, 0.5, 5), [], 0.08, "steel", (x + s * 1.33, y, -12.8), (0, s * math.pi / 2, 0), 0.03, 2)
         box(2.1, 0.02, 7.6, "sticker", (x, y + 5.01, -10.6), 0)
-        text("4 TB", 1.25, "shell", (x, y + 5.022, -9.0), (-math.pi / 2, 0, 0), "arialbd", depth=0.001)
         text("NAS HARD DRIVE", 0.23, "shell", (x, y + 5.022, -8.1), UP, "arialbd", depth=0.001)
         for k in range(18):
             box(0.03 + (k * 7 % 4) * 0.022, 0.004, 1.0, "shell", (x - 0.8 + k * 0.094, y + 5.021, -12.6), 0)
@@ -213,7 +212,7 @@ def power():
         tube([(x - math.cos(t) * 6.0, top + 0.1, z - math.sin(t) * 6.0), (x + math.cos(t) * 6.0, top + 0.1, z + math.sin(t) * 6.0)], 0.075, "steel", 8)
     cyl(1.15, 0.05, "chip", (x, top + 0.24, z), "y", 40, edge=0.02)
     box(9.5, 5.4, 0.02, "sticker", (x, y, z + 7.01), 0)
-    text("550W", 2.0, "shell", (x, y + 1.0, z + 7.022), font="arialbd", depth=0.001)
+    text("650W", 2.0, "shell", (x, y + 1.0, z + 7.022), font="arialbd", depth=0.001)
     text("80 PLUS BRONZE", 0.6, "shell", (x, y - 0.8, z + 7.022), font="arialbd", depth=0.001)
     # Sleeved bundle to the board and flat leads to the drives.
     bx, bz = 8.6, -28.3

@@ -37,6 +37,7 @@ import {
   PMREMGenerator,
   Raycaster,
   Scene,
+  ShaderMaterial,
   ShadowMaterial,
   ShaderChunk,
   ShapeGeometry,
@@ -185,7 +186,7 @@ export function createRack(
     side = lamp("#eef4ff", 0.95, [130, 95, 135], 40),
     sky = lamp("#f7faff", 0, [0, 200, 0], 0);
   const SKY = 3.1;
-  const shade = new ShadowMaterial();
+  const shade = new ShadowMaterial({ opacity: 0.42 });
   const hemi = new HemisphereLight("#f7faff", "#c9c7c2", SKY * 0.36);
   hemi.layers.enableAll();
   scene.add(hemi);
@@ -238,7 +239,6 @@ export function createRack(
     hemi.intensity = n ? 0 : SKY * 0.2 * room;
     key.light.intensity = key.power * (dark ? 0.16 : 1);
     side.light.intensity = side.power * (dark ? 0.7 : 1);
-    shade.opacity = dark ? 0 : n ? 0.42 : 0.15;
     const wide = extent > 60;
     bulb.visible = dark;
     bulb.intensity = wide ? LAMP.power : extent ** 2 * 26;
@@ -816,6 +816,8 @@ export function createRack(
   const piLid = berry.parts.lid;
   lamp2(berry, "led_pwr", 0);
   lamp2(berry, "led_act", 4);
+  lamp2(berry, "led_card_pwr", 0);
+  lamp2(berry, "led_card_act", 4);
   lamp2(berry, "led_eth_l", 0);
   lamp2(berry, "led_eth_r", 6);
   const it = print("iris", 0.9);
@@ -1071,6 +1073,8 @@ export function createRack(
     shape(head: number, tail: number, lift: number): void;
     grow(share: number): void;
     material: MeshStandardMaterial;
+    /** The line it follows right now. */
+    line(): CatmullRomCurve3;
   }
   const cables = new Map<string, Cable>();
   cableInfo.forEach((cable, i) => {
@@ -1181,7 +1185,8 @@ export function createRack(
       plug.rotation.y = Math.atan2(way.x, way.z);
     }
     let was = "",
-      share = 1;
+      share = 1,
+      curve = route(0, 0, 0);
     const trim = () => {
       const { index } = line.geometry;
       // Whole rings only, so the end is cut straight.
@@ -1192,6 +1197,7 @@ export function createRack(
     };
     cables.set(cable.name, {
       material,
+      line: () => curve,
       grow(to) {
         share = to;
         trim();
@@ -1201,6 +1207,7 @@ export function createRack(
         if (now === was) return;
         was = now;
         line.geometry.dispose();
+        curve = route(head, tail, lift);
         line.geometry = tube(head, tail, lift);
         plugIn.position.z = head;
         plugOut.position.set(0, lift, tail);
@@ -1251,16 +1258,66 @@ export function createRack(
     box(door, w, h, 1.1, steel, x, y, 0, 0.2);
   box(door, 0.9, 7, 0.9, zinc, dw - 1.3, 0, 0.8, 0.3);
 
-  const floor = add(
+  // What catches the shadow is only seen by a camera looking straight down.
+  const FLOOR = 112,
+    ground = BASE - 5.5;
+  const catcher = add(
     scene,
-    new PlaneGeometry(900, 900),
+    new PlaneGeometry(FLOOR * 2, FLOOR * 2),
     shade,
     0,
-    BASE - 5.5,
+    ground,
     0,
   );
+  catcher.rotation.x = -Math.PI / 2;
+  catcher.castShadow = false;
+  catcher.layers.set(5);
+  const above = new OrthographicCamera(
+    -FLOOR,
+    FLOOR,
+    FLOOR,
+    -FLOOR,
+    49.97, // Just over the floor, so the rack itself stays out of the picture.
+    51,
+  );
+  above.position.set(0, ground + 50, 0);
+  above.up.set(0, 0, -1);
+  above.lookAt(0, ground, 0);
+  above.layers.enable(5);
+  // And this shows it to the visitor, fading out before the picture ends.
+  const floorPaint = new ShaderMaterial({
+    transparent: true,
+    depthWrite: false,
+    uniforms: { map: { value: null } },
+    vertexShader:
+      "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
+    fragmentShader:
+      "varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, texture2D(map, vUv).a * smoothstep(0.78, 0.34, length(vUv * 2.0 - 1.0))); }",
+  });
+  const floor = new Mesh(catcher.geometry, floorPaint);
   floor.rotation.x = -Math.PI / 2;
-  floor.castShadow = false;
+  floor.position.y = ground;
+  floor.raycast = () => {};
+  scene.add(floor);
+  let floorTaken = 0, // samples in the shadow
+    floorAt = 0,
+    floorIndex = 0,
+    floorWas = NaN;
+  /** One more sample of the floor's shadow; `fresh` if the lights just moved. */
+  function shadeFloor(n: number, lit = false) {
+    if (dark) return;
+    if (!lit) light3(centre, 92, n);
+    else renderer.shadowMap.needsUpdate = false;
+    floor.visible = false;
+    renderer.setRenderTarget(developer.floorFrame);
+    renderer.clear();
+    renderer.render(scene, above);
+    floor.visible = true;
+    floorTaken++;
+    floorPaint.uniforms.map.value = developer.addFloor(
+      1 / Math.max(1, floorTaken),
+    );
+  }
   const cs = document.createElement("canvas");
   cs.width = cs.height = 256;
   const cg = cs.getContext("2d")!;
@@ -1278,6 +1335,20 @@ export function createRack(
   contact.rotation.x = -Math.PI / 2;
   contact.position.y = BASE - 5.45;
   scene.add(contact);
+  // Data on the move: a bead of light that slips along each cable.
+  const pulses = cableInfo.map(({ name }, i) => {
+    const mesh = new Mesh(
+      new SphereGeometry(0.36, 16, 12),
+      new MeshBasicMaterial({ color: "#39e07c", toneMapped: false }),
+    );
+    mesh.scale.z = 3.2;
+    mesh.visible = false;
+    mesh.userData.live = true;
+    mesh.layers.set(2);
+    mesh.raycast = () => {};
+    scene.add(mesh);
+    return { name, mesh, t: -0.4 * i, time: 1.8, back: false };
+  });
   // At night a lamp hangs over the rack, on a cord from somewhere above.
   const pendant = new Group();
   pendant.position.set(0, LAMP.y, LAMP.z);
@@ -1505,8 +1576,8 @@ export function createRack(
   const onShelf = (name: string | null) => name === "iris" || name === "phone";
   // ---- Coming together: the machines arrive from the bottom up, then the
   // cables, then the power, and at last the door closes.
-  const STAGGER = 0.17,
-    ARRIVE = 0.95;
+  const STAGGER = 0.14,
+    ARRIVE = 1.5;
   let built = options.reduced ? Infinity : 0,
     power = options.reduced ? 1 : 0,
     blow = 0,
@@ -1525,7 +1596,7 @@ export function createRack(
   ]
     .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
     .map((o, i) => ({ o, y: o.position.y, z: o.position.z, at: i * STAGGER }));
-  const LANDED = (arrivals.length - 1) * STAGGER + ARRIVE,
+  const LANDED = (arrivals.length - 1) * STAGGER + ARRIVE * 0.86,
     WIRED = LANDED + 0.75,
     DONE = WIRED + 0.45;
   const arriving = () => built < DONE;
@@ -1534,24 +1605,23 @@ export function createRack(
     if (built === Infinity) return;
     // By the clock, so a slow phone does not get it in slow motion. The very
     // first frames are often late, and should not swallow the start.
-    built += ++shown < 4 ? Math.min(dt, 0.02) : Math.min(0.2, passed);
+    built += ++shown < 4 ? Math.min(dt, 0.017) : Math.min(0.1, passed);
     const over = !arriving();
     if (over) built = Infinity;
     for (const { o, y, z, at } of arrivals) {
       const t = over ? 1 : MathUtils.clamp((built - at) / ARRIVE, 0, 1);
-      // Down in front of the cabinet, then in.
-      const fall = 1 - (1 - Math.min(1, t / 0.62)) ** 3,
-        home = smooth((t - 0.5) / 0.5);
+      // One long curve: it floats down in front of the cabinet, and is
+      // already on its way in before it stops falling.
+      const fall = 1 - (1 - Math.min(1, t / 0.8)) ** 4,
+        home = glide((t - 0.22) / 0.78);
       o.visible = t > 0 && !o.userData.gone;
-      o.position.y = y + (1 - fall) * 92;
-      push.set(o, (1 - home) * 26);
-      o.position.z = z + (1 - home) * 26;
+      o.position.y = y + (1 - fall) * 96;
+      push.set(o, (1 - home) * 34);
+      o.position.z = z + (1 - home) * 34;
     }
     let k = 0;
     cables.forEach((cable) =>
-      cable.grow(
-        over ? 1 : smooth((built - LANDED + 0.15 - k++ * 0.06) / 0.55),
-      ),
+      cable.grow(over ? 1 : glide((built - LANDED + 0.45 - k++ * 0.09) / 0.95)),
     );
     leads.visible = over || built > LANDED;
     power = over ? 1 : MathUtils.clamp((built - WIRED) / 0.4, 0, 1);
@@ -1571,8 +1641,6 @@ export function createRack(
     pitchAt: 0,
   };
   const speed = { rackAt: 0, tipAt: 0, unitAt: 0, pitchAt: 0 };
-  const lean = { x: 0, y: 0 },
-    leanTo = { x: 0, y: 0 };
   const look = new Vector3(0, mid + 2, 0),
     eye = new Vector3(),
     goal = new Vector3(),
@@ -1675,6 +1743,11 @@ export function createRack(
     const c = MathUtils.clamp(x, 0, 1);
     return c * c * (3 - 2 * c);
   };
+  /** Like smooth, but without a jolt at either end. */
+  const glide = (x: number) => {
+    const c = MathUtils.clamp(x, 0, 1);
+    return c * c * c * (c * (c * 6 - 15) + 10);
+  };
   const setLayer = (u: Unit, layer: number) =>
     u.pivot.traverse((o) => {
       if (!o.userData.reach) o.layers.set(layer + (o.userData.live ? 2 : 0));
@@ -1719,11 +1792,11 @@ export function createRack(
     spring("tipAt", turn.tip);
     spring("unitAt", turn.unit);
     spring("pitchAt", turn.pitch);
-    // It leans a little towards the pointer.
-    lean.x = settle(lean.x, leanTo.x, ease(4), 0.0008);
-    lean.y = settle(lean.y, leanTo.y, ease(4), 0.0008);
     turnByAt = settle(turnByAt, turnBy, ease(9), 0.0004);
-    const a = 0.42 + turn.rackAt + lean.x * 0.07 + turnByAt;
+    // While it comes together, the view drifts to one side and back.
+    const drift =
+      built === Infinity ? 0 : 0.17 * Math.sin(Math.PI * (built / DONE)) ** 2;
+    const a = 0.42 + turn.rackAt + turnByAt - drift;
     const chosen = selected ? units.get(selected) : null;
     if (chosen) radius = settle(radius, chosen.radius, ease(6), 0.004);
     stage
@@ -1764,16 +1837,8 @@ export function createRack(
       if (!bay) u.pivot.position.y += u.nudge * 0.35;
       u.pivot.position.lerp(v.copy(stage).sub(u.home.position), lift);
       u.pivot.rotation.set(
-        MathUtils.lerp(
-          u.tilt.x,
-          u.pose[1] + turn.pitchAt - lean.y * 0.09,
-          lift,
-        ),
-        MathUtils.lerp(
-          u.tilt.y,
-          a - u.pose[0] + turn.unitAt + lean.x * 0.13,
-          lift,
-        ),
+        MathUtils.lerp(u.tilt.x, u.pose[1] + turn.pitchAt, lift),
+        MathUtils.lerp(u.tilt.y, a - u.pose[0] + turn.unitAt, lift),
         MathUtils.lerp(u.tilt.z, 0, lift),
       );
       if (lift > 0) onStage = name;
@@ -1847,6 +1912,29 @@ export function createRack(
           ? 1.25
           : 0.06;
     });
+    // Now and then something travels along a cable, in either direction.
+    pulses.forEach((pulse) => {
+      const cable = cables.get(pulse.name)!;
+      pulse.t += dt / pulse.time;
+      const quiet =
+        options.reduced ||
+        power < 1 ||
+        down.has(pulse.name) ||
+        cable.material.opacity < 1;
+      if (pulse.t > 1.03 || quiet) {
+        pulse.time = 1.5 + Math.random() * 0.9;
+        pulse.t = -(0.3 + Math.random() * 2.6) / pulse.time;
+        pulse.back = Math.random() < 0.4;
+      }
+      pulse.mesh.visible = !quiet && pulse.t > 0 && pulse.t < 1;
+      if (!pulse.mesh.visible) return;
+      const along = pulse.back ? 1 - pulse.t : pulse.t,
+        line = cable.line();
+      line.getPointAt(along, pulse.mesh.position);
+      pulse.mesh.lookAt(
+        v.copy(pulse.mesh.position).add(line.getTangentAt(along, aside)),
+      );
+    });
     // Fans run down slowly when the power goes, as real ones do.
     blow = settle(
       blow,
@@ -1884,8 +1972,7 @@ export function createRack(
     );
     if (close > 0)
       goal.lerp(v.copy(pi.position).add(aside.set(-1, -0.5, -4)), close);
-    const e =
-      (dark ? 0.045 : 0.16) + turn.tipAt + lean.y * 0.035 + close * 0.16;
+    const e = (dark ? 0.045 : 0.16) + turn.tipAt + close * 0.16;
     goalEye
       .set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e))
       .multiplyScalar(far)
@@ -1931,6 +2018,23 @@ export function createRack(
         smooth(focus * 2 - 1) * 0.34;
       veil.opacity = 1 - smooth((focus - 0.2) / 0.7);
     }
+    // Something in the rack moved, and its shadow with it: let old samples go.
+    let pose = swing * 40 + shelfOut + (built === Infinity ? 0 : built * 40);
+    let k = 1;
+    units.forEach((u) => {
+      pose +=
+        u.out * ++k + (u.lift > 0 ? 97 * k : 0) + (u.pivot.visible ? k : 0);
+    });
+    const stirred = Math.abs(pose - floorWas) > 0.004;
+    if (stirred) floorTaken = Math.min(floorTaken, 26);
+    floorWas = pose;
+    floor.visible = !dark;
+    if (
+      floorTaken < 256 &&
+      (moving || focus > 0) &&
+      !((coarse || slow) && ++floorAt % 3)
+    )
+      shadeFloor((floorIndex = (floorIndex % 256) + 1));
     if (moving) {
       count = 0;
       ready = Math.max(0, ready - dt / 0.22);
@@ -1948,7 +2052,7 @@ export function createRack(
         const open =
           Math.sqrt(lr) *
           eye.distanceTo(look) *
-          MathUtils.lerp(0.0035, 0.003, focus);
+          MathUtils.lerp(0.0016, 0.0024, focus);
         sharp.copy(look).lerp(eye, MathUtils.lerp(0.075, 0.09, focus));
         v.set(Math.cos(la * Math.PI * 2), Math.sin(la * Math.PI * 2), 0)
           .multiplyScalar(open)
@@ -1957,6 +2061,7 @@ export function createRack(
         camera.lookAt(sharp);
         picture(focus, n);
         developer.add(Math.max(1 / n, todo > 0 ? 1 / 80 : 0));
+        if (!focus && floorTaken < 256) shadeFloor(n, true);
         if (todo > 0) todo--;
         camera.position.copy(eye);
         camera.lookAt(look);
@@ -2079,8 +2184,6 @@ export function createRack(
       if (e.pointerType !== "mouse") return;
       aim(e);
       hover(selected ? null : hit(e));
-      leanTo.x = -spot.x;
-      leanTo.y = spot.y;
       return;
     }
     const dx = e.clientX - press.x,
@@ -2155,7 +2258,6 @@ export function createRack(
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerleave", () => {
-    leanTo.x = leanTo.y = 0;
     if (!press) hover(null);
   });
 
@@ -2190,15 +2292,31 @@ export function createRack(
       if (on === dark) return;
       dark = on;
       scene.environmentIntensity = on ? NIGHT : DAY;
-      contact.visible = !on;
+      contact.visible = floor.visible = !on;
       nightOnly.forEach((o) => (o.visible = on));
       still = 0;
     },
     /** Has the graphics card get ready without holding up the page. */
     async prepare() {
       camera.layers.enableAll();
-      await renderer.compileAsync(scene, camera).catch(() => {});
+      // Shaders depend on where they draw to, so say so before compiling.
+      renderer.setRenderTarget(developer.frame);
+      const compiled = renderer.compileAsync(scene, camera);
+      renderer.setRenderTarget(null);
+      await compiled.catch(() => {});
       step(0);
+      // Send every part over now, not at the moment it first shows up.
+      const hidden: Object3D[] = [];
+      scene.traverse((o) => {
+        if (o.visible) return;
+        hidden.push(o);
+        o.visible = !(nightOnly as Object3D[]).includes(o);
+      });
+      camera.layers.enableAll();
+      renderer.setRenderTarget(developer.frame);
+      renderer.render(scene, camera);
+      hidden.forEach((o) => (o.visible = false));
+      for (let i = 0; i < 6; i++) shadeFloor(++floorIndex);
     },
     shelf: slideShelf,
     turn(by) {

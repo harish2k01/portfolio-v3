@@ -22,6 +22,11 @@ def build():
     for s, holes in ((-1, left), (1, [])):
         plate(rrect(0, 0, D - 1.9, 2.2, 0.06), holes, 0.2, "white", (s * (W / 2 + 0.03), 1.54, 0), (0, s * math.pi / 2, 0), 0.05, 3)
     plate(rrect(0, 0, 1.6, 0.3, 0.05), [], 0.05, "dark", (0, 0.62, -D / 2 - 0.005), (0, math.pi, 0), 0.01)
+    # The memory card, and beside it the power and activity lights.
+    box(1.1, 0.1, 0.5, "chip", (0, 0.62, -D / 2 - 0.12), 0.03)
+    for x, n, tone in ((-1.35, "led_card_pwr", "ledred"), (-1.85, "led_card_act", "led")):
+        cyl(0.17, 0.05, "dark", (x, 0.66, -D / 2 - 0.005), "z", 24, edge=0.01)
+        rename(cyl(0.115, 0.07, tone, (x, 0.66, -D / 2 - 0.02), "z", 24, edge=0.02), n)
     # Red upper frame, left when the white lid lifts.
     plate(shape(W - 0.06, D - 0.06, 0.72), [rrect(0, 0.55, W - 1.7, D - 3.3, 0.5, 8)], 0.16, "red", (0, 2.78, 0), UP, 0.05, 3)
     # The board.

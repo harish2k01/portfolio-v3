@@ -10,14 +10,15 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
 ---
 
 <Layout
-  title="Ship a change — Harish Thangadurai"
-  description="Change something and watch GitOps carry it from Git, through Argo CD, to the machines that run this website."
+  title="How I update Olympus — Harish Thangadurai"
+  description="Change something and watch GitOps carry it from Git, through Argo CD, to the machines. A demo that runs in your browser."
 >
   <div class="container page">
     <header>
-      <h1>Ship a change</h1>
+      <h1>How I update Olympus</h1>
       <p class="lead">
-        I change a file in Git, and Argo CD makes the machines match it. Try it.
+        I change a file in Git, and Argo CD makes the machines match it. Try it
+        on this demo app; nothing here touches the real cluster.
       </p>
     </header>
 
@@ -38,8 +39,8 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
       <svg class="wires" aria-hidden="true" data-wires></svg>
       <section class="stop git" data-git aria-label="Git">
         <h2><Icon name="branch" size={22} /> Git</h2>
-        <pre><span>site.yaml</span>
-<b>version: <i data-version>v1</i></b>
+        <pre><span>demo.yaml</span>
+<b>version: <i data-version>1.0</i></b>
 <b>copies: <i data-copies>2</i></b></pre>
       </section>
       <section class="stop argo" data-argo aria-label="Argo CD">
@@ -62,7 +63,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
         }
       </ul>
       <p class="story" role="status" data-story>
-        Two copies of this site are running, just as Git says.
+        Two copies of the demo app are running, just as Git says.
       </p>
     </div>
 
@@ -71,7 +72,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
       <div data-log role="log" aria-label="Terminal" tabindex="0"></div>
     </div>
     <p class="aside">
-      A simulation in your browser, using the names of my real machines. <a
+      The machines are named after my real ones. <a
         class="text-link"
         href="/rack/">See the real ones</a
       >
@@ -237,11 +238,12 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
 
   // ---- What can be done
   const tell = (text: string) => (story.textContent = text);
+  const ver = (n: number) => `1.${n - 1}`;
   const copies = (n: number) => `${n} ${n === 1 ? "copy" : "copies"}`;
   const code = (n: number, size: number) =>
     ((n * 2654435761) >>> 0).toString(36).padStart(7, "x").slice(-size);
   const nameOf = (pod: Pod) =>
-    `site-${code(pod.image + 90, 4)}-${code(pod.id + 7, 5)}`;
+    `demo-${code(pod.image + 90, 4)}-${code(pod.id + 7, 5)}`;
   let said = ""; // What the last action was, so the ending can match it.
   const commit = (message: string): [string, string?][] => [
     [`git commit -am "${message}"`],
@@ -253,7 +255,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
         ops.release();
         said = "release";
         tell(
-          `Git now asks for v${ops.git.version}. The machines still run v${ops.cluster.image}.`,
+          `Git now asks for ${ver(ops.git.version)}. The machines still run ${ver(ops.cluster.image)}.`,
         );
         send("git");
       }),
@@ -271,7 +273,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
       void run(commit("Quick fix, no need to test"), () => {
         ops.release(true);
         said = "broken";
-        tell(`v${ops.git.version} has a bug, but nobody has noticed yet.`);
+        tell(`${ver(ops.git.version)} has a bug, but nobody has noticed yet.`);
         send("git");
       });
     },
@@ -289,8 +291,8 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
       void run(
         [
           [
-            "kubectl scale deployment/site --replicas=5",
-            "deployment.apps/site scaled",
+            "kubectl scale deployment/demo --replicas=5",
+            "deployment.apps/demo scaled",
           ],
         ],
         () => {
@@ -346,7 +348,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
   function draw() {
     const { cluster, git } = ops;
     for (const [key, value] of [
-      ["version", `v${git.version}`],
+      ["version", ver(git.version)],
       ["copies", String(git.copies)],
     ]) {
       const spot = $(`[data-${key}]`);
@@ -373,7 +375,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
         : null;
       if (!home) continue;
       if (!chip) {
-        chip = make("span", `v${pod.image}`);
+        chip = make("span", ver(pod.image));
         chips.set(pod.id, chip);
       }
       chip.dataset.phase = pod.phase;
@@ -408,21 +410,21 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
   }
   const ENDINGS: Record<string, () => string> = {
     release: () =>
-      `Done. Every copy runs v${ops.git.version}, and the site never went down.`,
-    revert: () => `Back on v${ops.git.version}. Nobody visiting noticed.`,
+      `Done. Every copy runs ${ver(ops.git.version)}, and the app never went down.`,
+    revert: () => `Back on ${ver(ops.git.version)}. Nobody visiting noticed.`,
     scale: () => `Done. ${copies(ops.git.copies)} running, spread out.`,
     hand: () => "Argo CD put it back to what Git says.",
   };
   function react() {
     for (const event of ops.events.splice(0)) {
-      if (event === "drift") print("argocd: site is OutOfSync", "warn");
+      if (event === "drift") print("argocd: demo is OutOfSync", "warn");
       if (event === "applied") {
-        print("argocd: syncing site to main");
+        print("argocd: syncing demo to main");
         if (said === "hand") tell("Argo CD noticed, and is undoing it.");
         else if (said !== "broken")
           tell("Argo CD noticed, and is making the machines match.");
       } else if (event === "synced") {
-        print("argocd: site is Synced, Healthy", "ok");
+        print("argocd: demo is Synced, Healthy", "ok");
         listPods();
         if (ENDINGS[said]) tell(ENDINGS[said]());
         said = "";
@@ -447,7 +449,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
         tell("No machine has room, so the new copy waits.");
       else if (event.type === "failing")
         tell(
-          `v${event.pod.image} keeps crashing, so the old version stays online. Undo it.`,
+          `${ver(event.pod.image)} keeps crashing, so the old version stays online. Undo it.`,
         );
       else if (event.type === "ready" && ["delete", "plug"].includes(said)) {
         if (!ops.cluster.settled) continue;
@@ -459,7 +461,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
         listPods();
         said = "";
       } else if (event.type === "down")
-        tell("The site is offline. Kubernetes is rebuilding it.");
+        tell("The app is offline. Kubernetes is rebuilding it.");
       else if (event.type === "up")
         tell(
           `Back online after ${(event.downtime / 1000).toFixed(1)} seconds.`,

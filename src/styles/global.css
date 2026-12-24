@@ -400,3 +400,16 @@ body {
 .site-header .brand {
   white-space: nowrap;
 }
+/* Everything that can be pressed gives a little. */
+button:not(:disabled),
+.button {
+  transition:
+    scale 0.25s cubic-bezier(0.2, 1.4, 0.4, 1),
+    background 0.15s,
+    border-color 0.15s;
+}
+button:not(:disabled):active,
+.button:active {
+  scale: 0.965;
+  transition-duration: 0.06s;
+}

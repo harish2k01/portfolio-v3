@@ -177,7 +177,7 @@ export function mountRack(
       };
       requestAnimationFrame(track);
       root.dataset.ready = "";
-      setTimeout(() => (root.dataset.built = ""), reduced ? 0 : 3600);
+      setTimeout(() => (root.dataset.built = ""), reduced ? 0 : 5400);
       if (options.open) model.open(true);
       // Nobody has touched it yet: slide one machine forward and say what to do.
       let shown = 0;

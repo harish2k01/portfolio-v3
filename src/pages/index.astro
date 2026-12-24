@@ -4,7 +4,6 @@ import Layout from "../layouts/Layout.astro";
 import Icon from "../components/Icon.astro";
 import Diagram from "../components/Diagram.astro";
 import RackStage from "../components/RackStage.astro";
-import ShipIt from "../components/ShipIt.astro";
 import Writing from "../components/Writing.astro";
 import photo from "../assets/harish.jpg";
 import {
@@ -29,7 +28,9 @@ const years =
 <Layout>
   <section class="hero container" aria-labelledby="hero-heading">
     <div class="hero-copy">
-      <h1 id="hero-heading">I make systems make sense.</h1>
+      <p class="eyebrow">Site Reliability · DevOps · Curiosity</p>
+      <h1 id="hero-heading">Harish Thangadurai</h1>
+      <p class="tagline">I make systems make sense.</p>
       <p class="lead">
         Site Reliability Engineer at <a
           class="inline"
@@ -66,8 +67,6 @@ const years =
       </p>
     </div>
   </section>
-
-  <ShipIt />
 
   <section id="about" class="container section" aria-labelledby="about-heading">
     <div class="about">
@@ -314,9 +313,46 @@ const years =
     min-height: min(800px, calc(100svh - 72px));
     padding-block: 12px 48px;
   }
+  .eyebrow {
+    display: flex;
+    gap: 14px;
+    align-items: center;
+    margin-bottom: 18px;
+    color: var(--soft);
+    font: 500 0.86rem/1.4 var(--mono);
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+  }
+  .eyebrow::before {
+    content: "";
+    flex: none;
+    width: 30px;
+    height: 2px;
+    background: var(--good);
+  }
+  @media (max-width: 480px) {
+    .eyebrow {
+      gap: 10px;
+      font-size: 0.72rem;
+      letter-spacing: 0.03em;
+    }
+    .eyebrow::before {
+      width: 18px;
+    }
+  }
+  .hero h1 {
+    font-size: clamp(2.9rem, 5.8vw, 5rem);
+  }
+  .tagline {
+    margin-top: 20px;
+    font-size: clamp(1.4rem, 2.1vw, 1.8rem);
+    font-weight: 500;
+    line-height: 1.25;
+    letter-spacing: -0.02em;
+  }
   .hero .lead {
-    max-width: 42ch;
-    margin-top: 26px;
+    max-width: 44ch;
+    margin-top: 14px;
   }
   .about-rack {
     max-width: 46ch;

@@ -1,5 +1,5 @@
 ---
-// A one-button taste of /deploy/: release a version and watch it arrive.
+// How the cluster is updated, as a one-button demo. The rest is on /deploy/.
 import { Image } from "astro:assets";
 import Icon from "./Icon.astro";
 import mini from "../assets/mini.webp";
@@ -12,26 +12,28 @@ const boxes = [
 ] as const;
 ---
 
-<section id="ship" class="container section" aria-labelledby="ship-heading">
+<section id="gitops" class="container section" aria-labelledby="ship-heading">
   <div class="ship" data-ship data-rise="grow">
     <div class="copy">
-      <h2 id="ship-heading">Ship a change</h2>
+      <h2 id="ship-heading">How I update it</h2>
       <p data-line role="status">
-        This site updates itself from Git. Release a version and watch it get
-        there.
+        I don’t log in to servers to change things. I edit a file in Git, and
+        Argo CD makes the machines match.
       </p>
       <div class="buttons">
-        <button type="button" class="button" data-go>Release v2</button>
+        <button type="button" class="button" data-go>Update the demo app</button
+        >
       </div>
       <p class="more">
-        Or try <a class="text-link" href="/deploy/#broken"
-          >a release that breaks</a
-        > or <a class="text-link" href="/deploy/#plug">pulling a plug</a>.
+        A demo in your browser. It never touches the real cluster. <a
+          class="text-link"
+          href="/deploy/">Break a release or pull a plug</a
+        >
       </p>
     </div>
     <div class="flow" aria-hidden="true">
       <div class="git">
-        <Icon name="branch" size={26} /><b>Git</b><code data-asked>v1</code>
+        <Icon name="branch" size={26} /><b>Git</b><code data-asked>1.0</code>
       </div>
       <i class="wire" data-first></i>
       <div class="argo"><Icon name="sync" size={30} /><b>Argo CD</b></div>
@@ -42,7 +44,7 @@ const boxes = [
             <li>
               <Image src={picture} alt="" width={200} loading="lazy" />
               <b>{name}</b>
-              <code>v1</code>
+              <code>1.0</code>
             </li>
           ))
         }
@@ -60,7 +62,8 @@ const boxes = [
   const still = matchMedia("(prefers-reduced-motion: reduce)");
   const wait = (ms: number) =>
     new Promise((done) => setTimeout(done, still.matches ? 0 : ms));
-  let version = 1;
+  let version = 0;
+  const name = () => `1.${version}`;
   const pop = (el: HTMLElement) =>
     still.matches ||
     el.animate([{ scale: 0.5, opacity: 0.2 }, { scale: 1.12 }, { scale: 1 }], {
@@ -84,16 +87,16 @@ const boxes = [
     root.dataset.busy = "";
     go.disabled = true;
     version++;
-    asked.textContent = `v${version}`;
+    asked.textContent = name();
     pop(asked);
-    line.textContent = `Git now asks for v${version}.`;
+    line.textContent = `Git now asks for ${name()} of the demo app.`;
     await wait(500);
     await travel("first");
     line.textContent = "Argo CD noticed the difference.";
     await wait(900);
     for (const [i, pod] of pods.entries()) {
       await travel("second");
-      pod.textContent = `v${version}`;
+      pod.textContent = name();
       pop(pod);
       if (i === 0)
         line.textContent = "One machine at a time, so nobody notices.";
@@ -101,8 +104,8 @@ const boxes = [
     }
     delete root.dataset.busy;
     go.disabled = false;
-    go.textContent = `Release v${version + 1}`;
-    line.textContent = `Done. v${version} is everywhere, and the site never went down.`;
+    go.textContent = "Update it again";
+    line.textContent = `Done. Every machine runs ${name()}, and the demo app never went offline.`;
   }
   go.addEventListener("click", () => void release());
 </script>
@@ -219,6 +222,11 @@ const boxes = [
   @media (max-width: 1000px) {
     .ship {
       grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 350px) {
+    .flow {
+      grid-template-columns: auto minmax(8px, 1fr) auto minmax(8px, 1fr) auto;
     }
   }
   @media (max-width: 560px) {
