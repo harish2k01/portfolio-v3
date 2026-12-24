@@ -187,7 +187,7 @@ export function createRack(
     side = lamp("#eef4ff", 0.95, [130, 95, 135], 40),
     sky = lamp("#f7faff", 0, [0, 200, 0], 0);
   const SKY = 3.1;
-  const shade = new ShadowMaterial({ opacity: 0.42 });
+  const shade = new ShadowMaterial({ opacity: 0.36 });
   const hemi = new HemisphereLight("#f7faff", "#c9c7c2", SKY * 0.36);
   hemi.layers.enableAll();
   scene.add(hemi);
@@ -1309,11 +1309,17 @@ export function createRack(
   const floorPaint = new ShaderMaterial({
     transparent: true,
     depthWrite: false,
-    uniforms: { map: { value: null } },
+    uniforms: { map: { value: null }, size: { value: new Vector2(1, 1) } },
     vertexShader:
       "varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }",
-    fragmentShader:
-      "varying vec2 vUv; uniform sampler2D map; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, texture2D(map, vUv).a * smoothstep(0.78, 0.34, length(vUv * 2.0 - 1.0))); }",
+    fragmentShader: `varying vec2 vUv; uniform sampler2D map; uniform vec2 size;
+      void main() {
+        // Gone well before the floor ends, and before the picture does.
+        vec2 at = gl_FragCoord.xy / size;
+        vec2 rim = smoothstep(vec2(0.0), vec2(0.2, 0.16), min(at, 1.0 - at));
+        float near = 1.0 - smoothstep(0.26, 0.66, length(vUv * 2.0 - 1.0));
+        gl_FragColor = vec4(0.0, 0.0, 0.0, texture2D(map, vUv).a * near * rim.x * rim.y);
+      }`,
   });
   const floor = new Mesh(catcher.geometry, floorPaint);
   floor.rotation.x = -Math.PI / 2;
@@ -1783,10 +1789,49 @@ export function createRack(
     renderer.setPixelRatio(Math.min(slow ? 1 : 2, devicePixelRatio));
     renderer.setSize(w, h, false);
     // A new size starts from an empty picture, so never fade from the old one.
-    developer.resize(renderer.domElement.width, renderer.domElement.height);
+    const { width, height } = renderer.domElement;
+    developer.resize(width, height);
+    floorPaint.uniforms.size.value.set(width, height);
     still = count = ready = 0;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
+  }
+  /** How far back everything still fits, seen from this angle. */
+  function room(a: number, e: number, tan: number) {
+    const fit = (px: number, pz: number) => {
+      let back = 0;
+      for (const top of [-1, 1]) {
+        const x = px - goal.x,
+          y = mid + top * (H / 2 + 4) - goal.y,
+          z = pz - goal.z;
+        const flat = x * Math.sin(a) + z * Math.cos(a);
+        const across = Math.abs(x * Math.cos(a) - z * Math.sin(a)),
+          up = Math.abs(y * Math.cos(e) - flat * Math.sin(e)),
+          toward = y * Math.sin(e) + flat * Math.cos(e);
+        // The lower edge of the picture belongs to the hint.
+        back = Math.max(
+          back,
+          toward + (up * 1.17) / tan,
+          toward + (across * 1.08) / (tan * camera.aspect),
+        );
+      }
+      return back;
+    };
+    let cabinet = 0;
+    for (const x of [-W / 2, W / 2])
+      for (const z of [-D / 2, D / 2]) cabinet = Math.max(cabinet, fit(x, z));
+    // From the front the open door may leave the picture; once somebody
+    // turns the rack, it is kept in view as well.
+    const open = swing * 2.3;
+    const leaf = fit(W * (Math.cos(open) - 0.5), D / 2 + W * Math.sin(open));
+    const turned = smooth(
+      (Math.abs(Math.sin(turn.rackAt / 2)) * 2 + Math.abs(turn.tipAt) * 2) /
+        0.6,
+    );
+    return Math.max(
+      cabinet,
+      MathUtils.lerp(cabinet, Math.min(leaf, cabinet * 1.18), turned),
+    );
   }
   function step(dt: number) {
     time += dt;
@@ -2002,7 +2047,9 @@ export function createRack(
     const e = (dark ? 0.045 : 0.16) + turn.tipAt + close * 0.16;
     goalEye
       .set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e))
-      .multiplyScalar(far)
+      .multiplyScalar(
+        MathUtils.lerp(Math.max(far, room(a, e, tan)), far, close),
+      )
       .add(goal);
     const near = (radius * 2.35) / (2 * tan * Math.min(1, camera.aspect));
     v.set(Math.sin(a) * 0.985, 0.17, Math.cos(a) * 0.985)
