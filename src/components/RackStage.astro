@@ -1,7 +1,9 @@
 ---
 import { Image } from "astro:assets";
 import poster from "../assets/rack.webp";
+import posterNight from "../assets/rack-night.webp";
 import posterOpen from "../assets/rack-open.webp";
+import posterOpenNight from "../assets/rack-open-night.webp";
 import { outline } from "../lib/outline";
 interface Props {
   open?: boolean;
@@ -10,12 +12,20 @@ const { open = false } = Astro.props;
 ---
 
 <div class="rack-stage" data-rack>
-  <Image
-    src={open ? posterOpen : poster}
-    alt="A black server rack holding a network switch, two HP mini PCs, an HP laptop, a Raspberry Pi in a red case, a phone showing cluster health and a larger server with two fans."
-    loading="eager"
-    width={1100}
-  />
+  {
+    [
+      { src: open ? posterOpen : poster, of: "for-day" },
+      { src: open ? posterOpenNight : posterNight, of: "for-night" },
+    ].map(({ src, of }) => (
+      <Image
+        class={of}
+        src={src}
+        alt="A black server rack holding a network switch, two HP mini PCs, an HP laptop, a Raspberry Pi in a red case, a phone showing cluster health and a larger server with two fans."
+        loading="lazy"
+        width={1100}
+      />
+    ))
+  }
   {
     [false, true].map((night) => {
       const { box, paths } = outline(open, night);
@@ -34,8 +44,8 @@ const { open = false } = Astro.props;
   }
   <noscript
     ><style is:inline>
-      .rack-stage img {
-        opacity: 1 !important;
+      .rack-stage .for-day {
+        display: block !important;
       }
       .rack-stage .plan {
         display: none !important;
@@ -72,14 +82,16 @@ const { open = false } = Astro.props;
       linear-gradient(#0000, #000 5%, #000 95%, #0000);
     mask-composite: intersect;
   }
-  /* The picture is only for browsers that cannot draw the 3D version. */
+  /* The picture is only for browsers that cannot draw the 3D version, so
+     nobody else downloads it. */
   img {
+    display: none;
     object-fit: contain;
-    opacity: 0;
     pointer-events: none;
   }
-  [data-ready="flat"] img {
-    opacity: 1;
+  :global([data-theme="night"]) [data-ready="flat"] .for-night,
+  :global(html:not([data-theme="night"])) [data-ready="flat"] .for-day {
+    display: block;
   }
   canvas {
     opacity: 0;
@@ -157,6 +169,11 @@ const { open = false } = Astro.props;
     font-size: 0.95rem;
     text-align: center;
     pointer-events: none;
+  }
+  @media (max-height: 520px) {
+    .note {
+      display: none;
+    }
   }
   .note[data-tell] {
     color: var(--ink);

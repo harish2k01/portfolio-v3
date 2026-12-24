@@ -1,5 +1,6 @@
 // Puts the 3D rack on a page: loading, tooltips, hints and pausing off screen.
 import { again } from "../again";
+import { breathe } from "../breathe";
 import type { RackModel } from "./rack";
 import { lastKnown, type Rack } from "../../lib/rack";
 
@@ -111,7 +112,7 @@ export function mountRack(
         document.fonts.load('600 40px "Geist Variable"'),
         document.fonts.load('500 40px "Geist Mono Variable"'),
       ]);
-      const model = createRack(canvas, models, {
+      const model = await createRack(canvas, models, {
         open: reduced && options.open,
         reduced,
         onPick: (name) => view.select(name),
@@ -132,6 +133,7 @@ export function mountRack(
           hint();
         },
       });
+      await breathe();
       model.setRack(rack, live);
       const night = () =>
         void model.night(document.documentElement.dataset.theme === "night");

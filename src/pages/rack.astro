@@ -689,4 +689,11 @@ const practice = [
       padding-top: 0;
     }
   }
+  /* A phone held sideways: the whole rack has to fit above the fold. */
+  @media (max-height: 520px) {
+    .stage {
+      height: calc(100svh - 84px);
+      min-height: 270px;
+    }
+  }
 </style>
