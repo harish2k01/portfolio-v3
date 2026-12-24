@@ -104,6 +104,7 @@ export function mountRack(
 
   async function start() {
     try {
+      await (window as { pageArrived?: Promise<void> }).pageArrived;
       const [{ createRack }, models] = await Promise.all([
         import("./rack"),
         import("./models").then(({ loadModels }) => loadModels()),

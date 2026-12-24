@@ -15,7 +15,7 @@ const practice = [
     icon: "deploy",
     title: "Deploy",
     text: "A change goes into Git, and Argo CD brings the cluster in line with it.",
-    link: ["Try the full demo", "/deploy/"],
+    link: ["See how it works", "/deploy/"],
   },
   {
     icon: "activity",
@@ -35,6 +35,8 @@ const practice = [
 <Layout
   title="The Olympus Rack — Harish Thangadurai"
   description="A live 3D view of the homelab that hosts this website. Take a machine out, turn it around, and see how busy it is."
+  card="rack"
+  cardAlt="The Olympus Rack: a black server rack with its door open, holding the machines that host this website."
 >
   <div class="container page">
     <div class="left">
@@ -209,22 +211,13 @@ const practice = [
     box.append(head, track);
     return box;
   }
-  /** A guest and its share of the host. Only cluster nodes open further. */
+  /** A guest of the host. Only cluster nodes open further. */
   function guest(machine: Machine) {
     const name = shownName(machine.name);
-    const item = opens(name) ? row(name) : el("li");
-    const box = (item.firstElementChild as HTMLElement) ?? el("div");
-    box.className = "guest";
-    box.replaceChildren(el("b", noteFor(name).title), el("span", state(name)));
-    const share = [
-      machine.cores && `${machine.cores} threads`,
-      machine.memoryGiB && `${machine.memoryGiB} GB memory`,
-      live &&
-        machine.up &&
-        machine.cpuPercent !== undefined &&
-        `${machine.cpuPercent}% CPU in use`,
-    ].filter(Boolean);
-    if (share.length) box.append(el("p", share.join(", ")));
+    if (opens(name)) return row(name);
+    const item = el("li"),
+      box = el("div", "", "guest");
+    box.append(el("b", noteFor(name).title), el("span", state(name)));
     item.append(box);
     return item;
   }
@@ -626,26 +619,20 @@ const practice = [
   .roster :global(.guest) {
     display: grid;
     grid-template-columns: 1fr auto;
-    gap: 2px 16px;
-    align-content: center;
-    min-height: 76px;
-    padding: 12px;
+    gap: 16px;
+    align-items: center;
+    min-height: 54px;
+    padding: 0 12px;
     border-top: 1px solid var(--line);
   }
   .roster :global(li:last-child .guest) {
     border-bottom: 1px solid var(--line);
   }
-  .roster :global(button.guest b) {
+  /* Among the machines inside pve, only a cluster node opens further. */
+  [data-m="guests"] .roster :global(button b) {
     text-decoration: underline;
     text-decoration-color: var(--line-strong);
     text-underline-offset: 4px;
-  }
-  .roster :global(.guest p) {
-    grid-column: 1 / -1;
-    margin: 0;
-    color: var(--soft);
-    font-size: 0.98rem;
-    font-variant-numeric: tabular-nums;
   }
   .practice {
     position: relative;

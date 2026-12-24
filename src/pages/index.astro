@@ -25,7 +25,36 @@ const years =
   today.getUTCFullYear() - started.getUTCFullYear() - Number(pending);
 ---
 
-<Layout>
+<Layout
+  schema={[
+    {
+      "@type": "WebSite",
+      "@id": new URL("/#website", Astro.site),
+      url: new URL("/", Astro.site),
+      name: "Harish Thangadurai",
+      inLanguage: "en",
+    },
+    {
+      "@type": "ProfilePage",
+      url: new URL("/", Astro.site),
+      mainEntity: {
+        "@type": "Person",
+        "@id": new URL("/#harish", Astro.site),
+        name: "Harish Thangadurai",
+        jobTitle: "Site Reliability Engineer",
+        worksFor: {
+          "@type": "Organization",
+          name: "NielsenIQ",
+          url: "https://nielseniq.com/",
+        },
+        url: new URL("/", Astro.site),
+        image: new URL(photo.src, Astro.site),
+        sameAs: [profile.github, profile.linkedin],
+        knowsAbout: skills.flatMap((group) => group.items),
+      },
+    },
+  ]}
+>
   <section class="hero container" aria-labelledby="hero-heading">
     <div class="hero-copy">
       <p class="eyebrow">Site Reliability · DevOps · Curiosity</p>
@@ -41,8 +70,9 @@ const years =
         understanding what happens underneath.
       </p>
       <p class="about-rack">
-        This is my homelab. It hosts this website, and it’s on right now. Open
-        it and take a machine out.
+        This is the live state of my homelab, the cluster that hosts this
+        website. If a machine goes down, it goes dark here too. Take one out to
+        see how busy it is.
       </p>
       <div class="actions">
         <a class="button" href="/rack/">Explore the rack</a>

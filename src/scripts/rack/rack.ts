@@ -55,6 +55,7 @@ import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.j
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
+import { pointQuickly } from "./pointing";
 import { realSize, tape } from "./surfaces";
 import { createTerminal } from "./terminal";
 import { softly } from "../soft";
@@ -272,8 +273,13 @@ export function createRack(
         cam.updateProjectionMatrix();
       }
     }
-    renderer.shadowMap.needsUpdate = true;
+    // The rack's shadows only change with its pose, not with the camera.
+    const now = wide && !n ? `${pose} ${dark}` : "";
+    renderer.shadowMap.needsUpdate = !now || now !== shaded;
+    shaded = now;
   }
+  let pose = 0, // changes whenever anything in the rack moves
+    shaded = ""; // the pose the shadows were last drawn for
   const shift = new Vector3(),
     UP = new Vector3(0, 1, 0);
   const developer = createDeveloper(renderer);
@@ -1013,6 +1019,21 @@ export function createRack(
   );
   piPlug.rotation.y = 0.22;
   piPlug.userData.keep = true;
+  /** The plug end of a charging lead goes where its machine goes. */
+  const follow = (cord: Mesh, plug: Mesh, u: Unit) => {
+    const up = u.nudge * 0.35;
+    if ((cord.userData.up ?? 0) === up) return;
+    const place = cord.geometry.attributes.position;
+    const rest = (cord.userData.rest ??= Float32Array.from(place.array));
+    plug.position.y += up - (cord.userData.up ?? 0);
+    cord.userData.up = up;
+    // 91 rings of 11 points; the first ones move fully, the rest less and less.
+    for (let i = 0; i < place.count; i++) {
+      const t = Math.min(1, Math.floor(i / 11) / 34);
+      place.setY(i, rest[i * 3 + 1] + up * (1 - t * t * (3 - 2 * t)));
+    }
+    place.needsUpdate = true;
+  };
 
   const spareVents = [vent(10, 1), vent(4, 1)];
 
@@ -1545,6 +1566,7 @@ export function createRack(
   }
 
   root.children.forEach((child) => bake(child));
+  pointQuickly(root);
   bake(root);
 
   // ---- Movement
@@ -1662,11 +1684,12 @@ export function createRack(
       light.shadow.map?.dispose();
       light.shadow.map = null;
     }
+    shaded = "";
     resize();
   }
   const sharp = new Vector3();
   let still = 0,
-    ticks = 0,
+    rested = 0,
     count = 0, // samples in the average
     ready = 0; // how much of the finished picture shows
   const settle = (at: number, to: number, share: number, close = 0.0004) =>
@@ -1715,8 +1738,10 @@ export function createRack(
   function lively(focus: number) {
     renderer.setRenderTarget(developer.frame);
     renderer.clear();
+    const drawn = shaded;
     light3(centre, 92, 0);
     renderer.shadowMap.needsUpdate = false;
+    shaded = drawn;
     const pass = (layer: number) => {
       pane.visible = false;
       scene.overrideMaterial = mask;
@@ -1891,6 +1916,8 @@ export function createRack(
         name === "iris" ? irisU.nudge * 0.35 : 0,
       );
     });
+    follow(phoneLead, phonePlug, phoneU);
+    follow(piLead, piPlug, irisU);
     const charge = loose("phone");
     (phoneLead.material as MeshStandardMaterial).opacity = (
       phonePlug.material as MeshStandardMaterial
@@ -2008,8 +2035,12 @@ export function createRack(
     wasLook.copy(look);
     still++;
     const moving = still < 5 || (ready > 0 && !count);
-    if ((coarse || slow) && !moving && count > 256 && !todo && ++ticks % 2)
-      return;
+    // At rest only lights and fans move, and 60 pictures a second is plenty.
+    rested += dt;
+    if (!moving && count >= 256 && !todo) {
+      if (rested < (coarse || slow ? 0.03 : 0.0155)) return;
+    }
+    rested = 0;
     if (focus > 0) {
       under.position.copy(stage).setY(stage.y - radius * 0.6);
       under.rotation.z = a;
@@ -2019,18 +2050,20 @@ export function createRack(
       veil.opacity = 1 - smooth((focus - 0.2) / 0.7);
     }
     // Something in the rack moved, and its shadow with it: let old samples go.
-    let pose = swing * 40 + shelfOut + (built === Infinity ? 0 : built * 40);
+    pose = swing * 40 + shelfOut + (built === Infinity ? 0 : built * 40);
     let k = 1;
     units.forEach((u) => {
       pose +=
-        u.out * ++k + (u.lift > 0 ? 97 * k : 0) + (u.pivot.visible ? k : 0);
+        (u.out + u.nudge) * ++k +
+        (u.lift > 0 ? 97 * k : 0) +
+        (u.pivot.visible ? k : 0);
     });
     const stirred = Math.abs(pose - floorWas) > 0.004;
     if (stirred) floorTaken = Math.min(floorTaken, 26);
     floorWas = pose;
     floor.visible = !dark;
     if (
-      floorTaken < 256 &&
+      floorTaken < (focus > 0 ? 256 : 64) &&
       (moving || focus > 0) &&
       !((coarse || slow) && ++floorAt % 3)
     )

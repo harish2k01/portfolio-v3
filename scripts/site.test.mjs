@@ -27,7 +27,7 @@ const attrs = (html, name) =>
     (match) => match[1],
   );
 
-test("all generated pages have document metadata and one primary heading", () => {
+test("all generated pages have document metadata and one primary heading", async () => {
   assert.equal(
     pages.length,
     9,
@@ -39,11 +39,22 @@ test("all generated pages have document metadata and one primary heading", () =>
     assert.match(html, /<title>[^<]+<\/title>/, file);
     assert.match(html, /<meta name="description" content="[^"]+"/, file);
     assert.match(html, /<link rel="canonical" href="https?:\/\//, file);
-    assert.match(
-      html,
-      /<meta property="og:image" content="https?:\/\/[^"]+\/og\.png"/,
-      file,
+    // Every page has its own preview, and the picture for it exists.
+    const picture = html.match(
+      /<meta property="og:image" content="https?:\/\/[^/"]+\/(og(?:\/[\w-]+)?\.png)"/,
     );
+    assert.ok(picture, file);
+    assert.ok((await stat(path.join(root, picture[1]))).size < 600_000, file);
+    for (const name of ["og:title", "og:description", "og:url"])
+      assert.match(
+        html,
+        new RegExp(`property="${name}" content="[^"]+"`),
+        file,
+      );
+    for (const [, data] of html.matchAll(
+      /<script type="application\/ld\+json">(.*?)<\/script>/gs,
+    ))
+      assert.ok(JSON.parse(data)["@graph"].length, file);
     assert.match(
       html,
       /<meta name="twitter:card" content="summary_large_image"/,

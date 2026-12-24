@@ -30,6 +30,35 @@ const alt: Record<string, string> = {
 <Layout
   title={`${project.name} — Harish Thangadurai`}
   description={project.description}
+  card={project.slug}
+  cardAlt={`${project.name}, a project by Harish Thangadurai. ${alt[project.slug]}`}
+  schema={[
+    {
+      "@type": "SoftwareSourceCode",
+      name: project.name,
+      description: project.description,
+      codeRepository: project.repo,
+      keywords: project.tags.join(", "),
+      url: new URL(Astro.url.pathname, Astro.site),
+      author: {
+        "@type": "Person",
+        "@id": new URL("/#harish", Astro.site),
+        name: "Harish Thangadurai",
+      },
+    },
+    {
+      "@type": "BreadcrumbList",
+      itemListElement: [
+        ["Projects", "/projects/"],
+        [project.name, Astro.url.pathname],
+      ].map(([name, at], i) => ({
+        "@type": "ListItem",
+        position: i + 1,
+        name,
+        item: new URL(at, Astro.site),
+      })),
+    },
+  ]}
 >
   <article class="container project">
     <a class="text-link" href="/#work">All projects</a>

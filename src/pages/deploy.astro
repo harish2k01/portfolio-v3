@@ -11,14 +11,17 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
 
 <Layout
   title="How I update Olympus — Harish Thangadurai"
-  description="Change something and watch GitOps carry it from Git, through Argo CD, to the machines. A demo that runs in your browser."
+  description="Change something and watch GitOps carry it from Git, through Argo CD, to the machines. A simulated example that runs in your browser."
+  card="deploy"
+  cardAlt="How I update Olympus: a change goes from Git, through Argo CD, to the cluster."
 >
   <div class="container page">
     <header>
       <h1>How I update Olympus</h1>
       <p class="lead">
-        I change a file in Git, and Argo CD makes the machines match it. Try it
-        on this demo app; nothing here touches the real cluster.
+        I change a file in Git, and Argo CD makes the machines match it. Pick
+        something below to see an animation of how it works. It’s a simulation,
+        so nothing here touches the real cluster.
       </p>
     </header>
 
@@ -39,7 +42,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
       <svg class="wires" aria-hidden="true" data-wires></svg>
       <section class="stop git" data-git aria-label="Git">
         <h2><Icon name="branch" size={22} /> Git</h2>
-        <pre><span>demo.yaml</span>
+        <pre><span>app.yaml</span>
 <b>version: <i data-version>1.0</i></b>
 <b>copies: <i data-copies>2</i></b></pre>
       </section>
@@ -63,7 +66,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
         }
       </ul>
       <p class="story" role="status" data-story>
-        Two copies of the demo app are running, just as Git says.
+        Two copies of the app are running, just as Git says.
       </p>
     </div>
 
@@ -243,7 +246,7 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
   const code = (n: number, size: number) =>
     ((n * 2654435761) >>> 0).toString(36).padStart(7, "x").slice(-size);
   const nameOf = (pod: Pod) =>
-    `demo-${code(pod.image + 90, 4)}-${code(pod.id + 7, 5)}`;
+    `app-${code(pod.image + 90, 4)}-${code(pod.id + 7, 5)}`;
   let said = ""; // What the last action was, so the ending can match it.
   const commit = (message: string): [string, string?][] => [
     [`git commit -am "${message}"`],
@@ -291,8 +294,8 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
       void run(
         [
           [
-            "kubectl scale deployment/demo --replicas=5",
-            "deployment.apps/demo scaled",
+            "kubectl scale deployment/app --replicas=5",
+            "deployment.apps/app scaled",
           ],
         ],
         () => {
@@ -417,14 +420,14 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
   };
   function react() {
     for (const event of ops.events.splice(0)) {
-      if (event === "drift") print("argocd: demo is OutOfSync", "warn");
+      if (event === "drift") print("argocd: app is OutOfSync", "warn");
       if (event === "applied") {
-        print("argocd: syncing demo to main");
+        print("argocd: syncing app to main");
         if (said === "hand") tell("Argo CD noticed, and is undoing it.");
         else if (said !== "broken")
           tell("Argo CD noticed, and is making the machines match.");
       } else if (event === "synced") {
-        print("argocd: demo is Synced, Healthy", "ok");
+        print("argocd: app is Synced, Healthy", "ok");
         listPods();
         if (ENDINGS[said]) tell(ENDINGS[said]());
         said = "";
@@ -645,8 +648,11 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
     filter: drop-shadow(0 8px 8px rgb(10 12 16 / 0.28));
     transition: filter 0.4s;
   }
+  /* Black machines on a dark card: a soft light behind them, colours as is. */
   :global([data-theme="night"]) .machines :global(img) {
-    filter: brightness(1.5) drop-shadow(0 8px 8px #000a);
+    border-radius: 10px;
+    background: radial-gradient(closest-side, #868b93, #4a4e5500);
+    filter: none;
   }
   .machines :global([data-off] img) {
     filter: grayscale(1) opacity(0.35);

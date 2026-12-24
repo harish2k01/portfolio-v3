@@ -111,7 +111,7 @@ export const otherProjects = [
     name: "Portfolio Next",
     category: "Self-hosted applications",
     description:
-      "This portfolio, built with Astro and deployed to Kubernetes through Helm and Argo CD. Tagged releases publish multi-platform images to GHCR; daily article checks rebuild only when content changes and roll out the new image by digest.",
+      "The second version of this portfolio, built with Astro and deployed to Kubernetes through Helm and Argo CD. Tagged releases publish multi-platform images to GHCR; daily article checks rebuild only when content changes and roll out the new image by digest.",
     tags: ["Astro", "GitHub Actions", "GHCR", "Helm", "Argo CD"],
     repo: "https://github.com/harish2k01/portfolio-next",
   },

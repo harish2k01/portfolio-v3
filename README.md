@@ -2,7 +2,7 @@
 
 A personal portfolio for Harish Thangadurai, Site Reliability Engineer at NielsenIQ. Version three. Built with Astro, TypeScript and custom CSS: static pages, local fonts, and three.js for a live 3D model of the homelab.
 
-[Visit the portfolio](https://harish2k01.xyz) · [First version](https://v1.harish2k01.xyz)
+[First version](https://v1.harish2k01.xyz) · [Second version](https://github.com/harish2k01/portfolio-next)
 
 ## Run locally
 
@@ -23,11 +23,11 @@ npm run preview   # preview the production build
 ## What's included
 
 - **Home**: name and intro beside the 3D rack, about, four projects with diagrams, a two-sided experience line, skills, the latest three blog articles, and contact.
-- **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch. Below it: a one-button demo of an update, what the homelab is for, and a link to the Olympus Handbook (`docs.harish2k01.in`).
-- **GitOps** (`/deploy/`): how the cluster is updated, as a simulation with a demo app. A release, a broken one, more copies, a change by hand, a deleted pod or a pulled plug travels from Git through Argo CD to the machines. It runs in the browser and never touches the real cluster. A link such as `/deploy/#broken` starts an action.
+- **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch. Below it: a short animation of an update, what the homelab is for, and a link to the Olympus Handbook (`docs.harish2k01.in`).
+- **GitOps** (`/deploy/`): how the cluster is updated, as a simulation. A release, a broken one, more copies, a change by hand, a deleted pod or a pulled plug travels from Git through Argo CD to the machines. It runs in the browser and never touches the real cluster. A link such as `/deploy/#broken` starts an action.
 - **DeLorean**: turns in the corner of every page and drives to an older version of this site. The drive is a short film, fetched only when the menu opens. Destinations are in `src/data/versions.ts`.
 - **Projects**: four project stories with diagrams, and an archive.
-- Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, metadata, sitemap, robots.txt and a real 404 page.
+- Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, a link preview picture for every page (`npm run asset:og` after a build), structured data, sitemap, robots.txt and a real 404 page.
 
 Fonts are bundled. The only external script is a deferred Umami tracker from `umami.harish2k01.xyz`, limited to `harish2k01.xyz` so previews are not counted.
 
@@ -130,23 +130,23 @@ Build/run without Compose:
 
 ```sh
 npm run blog:refresh
-docker build --build-arg SITE_URL=https://harish2k01.xyz -t portfolio-next:local .
-docker run -d --name portfolio-next -p 8080:8080 portfolio-next:local
+docker build --build-arg SITE_URL=https://harish2k01.xyz -t portfolio-v3:local .
+docker run -d --name portfolio-v3 -p 8080:8080 portfolio-v3:local
 ```
 
 The runtime uses unprivileged NGINX on port 8080. `/healthz` is available for health probes. HTML revalidates, content-hashed assets have immutable caching, and unknown routes retain HTTP 404. Terminate TLS at your existing ingress or reverse proxy.
 
 ## GitHub Actions and Kubernetes
 
-PRs carry exactly one of `major`, `minor`, or `patch`. After merging to `main`, the workflow creates the next Git tag and GitHub release, then publishes a multi-platform image to `ghcr.io/harish2k01/portfolio-next`.
+PRs carry exactly one of `major`, `minor`, or `patch`. After merging to `main`, the workflow creates the next Git tag and GitHub release, then publishes a multi-platform image to `ghcr.io/harish2k01/portfolio-v3`.
 
 A daily workflow scheduled for midnight UTC (05:30 IST) checks the latest three articles against the latest stable release's published image. GitHub may delay the actual start. If content is unchanged and publication is complete, it skips rebuilding and registry writes. Changed content builds from the same release commit—or reuses an existing matching image—and updates the version alias without creating a Git tag or release for the article update. Feed failures preserve the existing image. The workflow also retries incomplete publications and processes pending code releases.
 
 See [RELEASING.md](RELEASING.md) for image tags, content refreshes, retry behavior, and rollback.
 
-The reusable `portfolio-next` Helm chart lives in [helm-charts](https://github.com/harish2k01/helm-charts/tree/main/charts/portfolio-next). Argo CD configuration and environment values live in [homelab-ops](https://github.com/harish2k01/homelab-ops). Publishing the latest release updates the deployment's image tag and digest through the existing reusable version-update workflow. Changed digests roll out new pods; unchanged images and values produce no rollout.
+The Helm chart, its values and the Argo CD application live in [homelab-ops](https://github.com/harish2k01/homelab-ops/tree/main/charts/portfolio-v3). Publishing the latest release updates the deployment's image tag and digest through the existing reusable version-update workflow. Changed digests roll out new pods; unchanged images and values produce no rollout.
 
-The repository's workflows use a dedicated ARC runner and fetch RSS directly from the in-cluster Ghost service. These workflows are configured for this portfolio's infrastructure; a fork needs its own runner, feed access, registry, and deployment configuration. Local Astro and Docker builds can run independently. See [DEPLOYMENT.md](DEPLOYMENT.md) for the hosting architecture and workflow configuration.
+Most jobs run on GitHub-hosted runners; a small runner in the cluster fetches RSS directly from the Ghost service there. These workflows are configured for this portfolio's infrastructure; a fork needs its own runner, feed access, registry, and deployment configuration. Local Astro and Docker builds can run independently. See [DEPLOYMENT.md](DEPLOYMENT.md) for the hosting architecture and workflow configuration.
 
 ## Verification
 
