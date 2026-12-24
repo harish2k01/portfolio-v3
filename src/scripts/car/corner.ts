@@ -1,4 +1,5 @@
 // The DeLorean in the corner: a small live 3D view that turns until it is picked.
+import { softly } from "../soft";
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
@@ -51,20 +52,21 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
     g.fillRect(0, 0, 256, 256);
   });
   const throwMap = paint((g) => {
-    g.filter = "blur(14px)";
-    for (const x of [98, 158]) {
-      const f = g.createLinearGradient(0, 250, 0, 20);
-      f.addColorStop(0, "rgba(255,236,196,0.95)");
-      f.addColorStop(0.35, "rgba(255,230,184,0.4)");
-      f.addColorStop(1, "rgba(255,226,176,0)");
-      g.fillStyle = f;
-      g.beginPath();
-      g.moveTo(x - 12, 236);
-      g.lineTo(x - 62, 24);
-      g.lineTo(x + 62, 24);
-      g.lineTo(x + 12, 236);
-      g.fill();
-    }
+    softly(g, 14, "rgb(255,232,188)", () => {
+      for (const x of [98, 158]) {
+        const f = g.createLinearGradient(0, 250, 0, 20);
+        f.addColorStop(0, "rgba(0,0,0,0.95)");
+        f.addColorStop(0.35, "rgba(0,0,0,0.4)");
+        f.addColorStop(1, "rgba(0,0,0,0)");
+        g.fillStyle = f;
+        g.beginPath();
+        g.moveTo(x - 12, 236);
+        g.lineTo(x - 62, 24);
+        g.lineTo(x + 62, 24);
+        g.lineTo(x + 12, 236);
+        g.fill();
+      }
+    });
   });
   const glow = {
     transparent: true,

@@ -4,6 +4,7 @@ import Layout from "../layouts/Layout.astro";
 import Icon from "../components/Icon.astro";
 import Diagram from "../components/Diagram.astro";
 import RackStage from "../components/RackStage.astro";
+import ShipIt from "../components/ShipIt.astro";
 import Writing from "../components/Writing.astro";
 import photo from "../assets/harish.jpg";
 import {
@@ -28,15 +29,19 @@ const years =
 <Layout>
   <section class="hero container" aria-labelledby="hero-heading">
     <div class="hero-copy">
-      <h1 id="hero-heading">I keep systems running, at work and at home.</h1>
+      <h1 id="hero-heading">I make systems make sense.</h1>
       <p class="lead">
-        I’m Harish Thangadurai, a Site Reliability Engineer at <a
+        Site Reliability Engineer at <a
           class="inline"
           target="_blank"
           rel="noopener noreferrer"
           href="https://nielseniq.com/">NielsenIQ</a
-        >. The rack you see here is my homelab. It hosts this website, and it’s
-        on right now.
+        >. Building reliable infrastructure, improving deployments, and
+        understanding what happens underneath.
+      </p>
+      <p class="about-rack">
+        This is my homelab. It hosts this website, and it’s on right now. Open
+        it and take a machine out.
       </p>
       <div class="actions">
         <a class="button" href="/rack/">Explore the rack</a>
@@ -62,6 +67,8 @@ const years =
     </div>
   </section>
 
+  <ShipIt />
+
   <section id="about" class="container section" aria-labelledby="about-heading">
     <div class="about">
       <Image
@@ -69,8 +76,9 @@ const years =
         alt="Harish smiling, in glasses and a patterned shirt"
         width={460}
         height={460}
+        data-rise="grow"
       />
-      <div>
+      <div data-rise>
         <h2 id="about-heading">About me</h2>
         <p>
           I like understanding how things work, especially when they don’t. My
@@ -96,7 +104,7 @@ const years =
   </section>
 
   <section id="work" class="container section" aria-labelledby="work-heading">
-    <div class="section-head">
+    <div class="section-head" data-rise>
       <h2 id="work-heading">Projects</h2>
       <a class="text-link" href="/projects/">All {total} projects</a>
     </div>
@@ -123,7 +131,7 @@ const years =
     class="container section"
     aria-labelledby="journey-heading"
   >
-    <div class="section-head">
+    <div class="section-head" data-rise>
       <h2 id="journey-heading">Experience</h2>
       <p class="lead">
         <strong>{years}+ years</strong> of professional experience
@@ -131,9 +139,9 @@ const years =
     </div>
     <ol class="career">
       {
-        experience.map((item) => (
+        experience.map((item, i) => (
           <li class:list={{ now: item.current }}>
-            <div class="card" data-rise>
+            <div class="card" data-rise={i % 2 ? "right" : "left"}>
               <p class="date">
                 {item.current ? `Since ${item.date}` : item.date}
               </p>
@@ -180,7 +188,7 @@ const years =
     class="container section"
     aria-labelledby="skills-heading"
   >
-    <div class="section-head">
+    <div class="section-head" data-rise>
       <h2 id="skills-heading">Skills and tools</h2>
     </div>
     <dl class="skills">
@@ -192,7 +200,7 @@ const years =
             items: earlierSkills,
           },
         ].map((group) => (
-          <div>
+          <div data-rise>
             <dt>{group.title}</dt>
             <dd>
               <ul>
@@ -212,7 +220,7 @@ const years =
     class="container section"
     aria-labelledby="writing-heading"
   >
-    <div class="section-head">
+    <div class="section-head" data-rise>
       <h2 id="writing-heading">Writing</h2>
       <p class="lead">Notes from building, running and fixing things.</p>
     </div>
@@ -224,8 +232,10 @@ const years =
     class="container section"
     aria-labelledby="contact-heading"
   >
-    <div class="section-head"><h2 id="contact-heading">Say hello</h2></div>
-    <div class="contact">
+    <div class="section-head" data-rise>
+      <h2 id="contact-heading">Say hello</h2>
+    </div>
+    <div class="contact" data-rise>
       <a class="email" href={`mailto:${profile.email}`}>{profile.email}</a>
       <button
         type="button"
@@ -247,11 +257,12 @@ const years =
   const text = live.querySelector("span")!;
   let rack = lastKnown;
   let status = "Checking on the cluster…";
-  const role = (name: string) =>
-    roleFor(
-      rack.machines.find((m) => shownName(m.name) === name)?.role ?? "",
-      name,
-    );
+  const role = (name: string) => {
+    const machine = rack.machines.find((m) => shownName(m.name) === name);
+    return machine?.up === false
+      ? "Down right now"
+      : roleFor(machine?.role ?? "", name);
+  };
   const view = mountRack(document.querySelector<HTMLElement>("[data-rack]")!, {
     open: false,
     roleOf: role,
@@ -277,13 +288,13 @@ const years =
     const nodes = rack.machines.filter((m) => m.kind === "node");
     live.dataset.state = on ? rack.state : "offline";
     status = on
-      ? `Live: ${nodes.filter((m) => m.up).length} of ${nodes.length} nodes ready, ${nodes.reduce((sum, m) => sum + (m.pods ?? 0), 0)} pods running`
-      : "No live readings at the moment";
+      ? `Connected: ${nodes.filter((m) => m.up).length} of ${nodes.length} nodes ready`
+      : "Not connected to the cluster right now";
     if (!view.selected) text.textContent = status;
     view.update(rack, on);
   }
   void load();
-  setInterval(() => !document.hidden && void load(), 60_000);
+  setInterval(() => !document.hidden && void load(), 30_000);
 </script>
 
 <style>
@@ -306,6 +317,10 @@ const years =
   .hero .lead {
     max-width: 42ch;
     margin-top: 26px;
+  }
+  .about-rack {
+    max-width: 46ch;
+    margin-top: 16px;
   }
   .actions {
     display: flex;
@@ -362,13 +377,18 @@ const years =
     padding: clamp(18px, 3.4vw, 44px);
     border-radius: 12px;
     background: var(--panel);
-    transition: background 0.2s;
+    overflow: hidden;
+    transition: background 0.3s;
   }
   .art :global(svg) {
     max-width: 500px;
+    transition: scale 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
   }
-  .projects a:hover .art {
+  .projects a:is(:hover, :focus-visible) .art {
     background: var(--panel-strong);
+  }
+  .projects a:is(:hover, :focus-visible) .art :global(svg) {
+    scale: 1.06;
   }
   .projects h3 {
     font-size: 1.6rem;
@@ -389,10 +409,13 @@ const years =
   }
   .career {
     position: relative;
+    z-index: 0;
     display: grid;
     padding-block: 8px;
   }
-  .career::before {
+  /* A faint line for the whole way, and a dark one that follows the reader. */
+  .career::before,
+  .career::after {
     content: "";
     position: absolute;
     inset: 0 auto 0 50%;
@@ -401,11 +424,42 @@ const years =
     background: var(--ink);
     transform-origin: top;
   }
+  .career::after {
+    z-index: -1;
+    background: var(--line-strong);
+  }
   @supports (animation-timeline: view()) {
     .career::before {
       animation: draw linear both;
       animation-timeline: view();
       animation-range: entry 30% exit 10%;
+    }
+    /* Each dot lands as the line reaches it. */
+    .career li::before {
+      animation: land linear both;
+      animation-timeline: view();
+      animation-range: entry 60% cover 42%;
+    }
+    /* The drawings drift a little inside their frames. */
+    .art :global(svg) {
+      animation: drift linear both;
+      animation-timeline: view();
+    }
+  }
+  @keyframes land {
+    from {
+      scale: 0;
+    }
+    70% {
+      scale: 1.25;
+    }
+  }
+  @keyframes drift {
+    from {
+      translate: 0 16px;
+    }
+    to {
+      translate: 0 -16px;
     }
   }
   @keyframes draw {
@@ -428,16 +482,19 @@ const years =
     content: "";
     position: absolute;
     top: 6px;
-    right: -8px;
+    right: 0;
     width: 16px;
     height: 16px;
     border: 2px solid var(--ink);
     border-radius: 50%;
     background: var(--paper);
+    /* The line runs along this edge, so the dot sits half on each side of it. */
+    transform: translateX(50%);
   }
   .career li:nth-child(even)::before {
     right: auto;
-    left: -8px;
+    left: 0;
+    transform: translateX(-50%);
   }
   .career .now::before {
     border-color: var(--red);
@@ -568,7 +625,8 @@ const years =
     .about :global(img) {
       width: 180px;
     }
-    .career::before {
+    .career::before,
+    .career::after {
       left: 8px;
     }
     .career li,
@@ -581,7 +639,8 @@ const years =
     .career li::before,
     .career li:nth-child(even)::before {
       right: auto;
-      left: 0;
+      left: 8px;
+      transform: translateX(-50%);
     }
     .career li:nth-child(odd) .detail {
       margin-left: 0;

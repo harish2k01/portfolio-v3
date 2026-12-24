@@ -96,7 +96,7 @@ jobs:
             if curl -fsS http://localhost:8080/healthz; then break; fi
             sleep 1
           done
-          curl -fsS http://localhost:8080/ | grep -q 'Latest articles'
+          curl -fsS http://localhost:8080/ | grep -q 'id="writing"'
           test "$(curl -s -o /tmp/404.html -w '%{http_code}' http://localhost:8080/not-a-page/)" = '404'
       - name: Push immutable content image
         if: steps.plan.outputs.action == 'build'

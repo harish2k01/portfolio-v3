@@ -39,6 +39,7 @@ import {
   Scene,
   ShadowMaterial,
   ShaderChunk,
+  ShapeGeometry,
   Shape,
   SrcAlphaFactor,
   SRGBColorSpace,
@@ -55,6 +56,7 @@ import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
 import { realSize, tape } from "./surfaces";
 import { createTerminal } from "./terminal";
+import { softly } from "../soft";
 import { shownName } from "../../lib/names";
 import type { Rack } from "../../lib/rack";
 
@@ -86,6 +88,8 @@ export interface RackOptions {
   reduced?: boolean;
   onPick?: (name: string | null) => void;
   onHover?: (name: string | null) => void;
+  /** The shelf with the Pi and the phone went out or in. */
+  onShelf?: (out: boolean) => void;
   onTouch?: () => void;
 }
 export interface RackModel {
@@ -93,12 +97,13 @@ export interface RackModel {
   open(on: boolean): void;
   setRack(rack: Rack, live: boolean): void;
   night(on: boolean): void;
-  setOff(names: Set<string>): void;
-  /** Sends a light along the cable to a machine. */
-  send(name: string): void;
   /** Where a machine is on the canvas, in CSS pixels. */
   anchor(name: string): { x: number; y: number } | null;
   peek(name: string | null): void;
+  shelf(out: boolean): void;
+  prepare(): Promise<void>;
+  /** Turns the rack a little further, in radians, as the page scrolls. */
+  turn(by: number): void;
   setRunning(on: boolean): void;
   resize(): void;
   has(name: string): boolean;
@@ -236,7 +241,7 @@ export function createRack(
     shade.opacity = dark ? 0 : n ? 0.42 : 0.15;
     const wide = extent > 60;
     bulb.visible = dark;
-    bulb.intensity = wide ? LAMP.power : extent ** 2 * 14;
+    bulb.intensity = wide ? LAMP.power : extent ** 2 * 26;
     bulb.angle = wide ? 0.95 : 0.6;
     bulb.position.set(
       0,
@@ -301,13 +306,6 @@ export function createRack(
     metalness: 1,
   });
   const hole = new MeshStandardMaterial({ color: "#020203", roughness: 1 });
-  const led = (color: string) =>
-    new MeshStandardMaterial({
-      color: "#050505",
-      emissive: color,
-      emissiveIntensity: 1.5,
-    });
-  const green = led("#35e06f");
   const gold = new MeshStandardMaterial({
     color: "#d3b160",
     roughness: 0.3,
@@ -503,10 +501,13 @@ export function createRack(
 
   // ---- Equipment
   const drawers = new Map<string, { group: Group; reach: number }>();
-  const leds: { mesh: Mesh; rate: number; name: string }[] = [];
+  const SHELF_REACH = 15;
+  const bayOf = (name: string) =>
+    drawers.get(name === "iris" ? "shelf" : name)!;
+  const leds: { mesh: Mesh; rate: number; name: string; link?: string }[] = [];
   let building = "";
   /** Turns on one of a machine's lamps; with a rate, it flickers. */
-  function lamp2(from: Machine3D, key: string, rate: number) {
+  function lamp2(from: Machine3D, key: string, rate: number, link?: string) {
     const mesh = from.lamps[key];
     if (!mesh) return;
     const m = mesh.material as MeshStandardMaterial;
@@ -514,7 +515,7 @@ export function createRack(
     m.color.set("#050505");
     mesh.userData.live = true;
     mesh.layers.set(2);
-    leds.push({ mesh, rate, name: building });
+    leds.push({ mesh, rate, name: building, link });
   }
   // Everything that can be taken out. The pivot is the machine's own centre.
   interface Unit {
@@ -526,6 +527,8 @@ export function createRack(
     pose: [number, number];
     p: number;
     nudge: number;
+    /** How far it stands out of its place, in centimetres (or a share). */
+    out: number;
     /** How far it has come out because its name is pointed at. */
     pop: number;
     lift: number;
@@ -559,6 +562,7 @@ export function createRack(
       pose,
       p: 0,
       nudge: 0,
+      out: 0,
       pop: 0,
       lift: 0,
       front,
@@ -640,14 +644,15 @@ export function createRack(
     for (const a of [0, Math.PI / 2])
       box(p, 0.4, 0.085, 0.05, hole, x, y, 0.255, 0).rotation.z = turn + a;
   };
-  const ears = (p: Object3D, h: number) =>
+  const ears = (p: Object3D) =>
     [-1, 1].forEach((s) => screw(p, s * (FACE / 2 - 0.85), 0));
   function vent(unit: number, size: number) {
     const g = new Group();
     g.position.set(0, at(unit, size), FRONT);
     const h = size * U - 0.1;
     add(g, sheet(FACE, h, 0.25, slots(38, 1.05, 0.5, h - 1.5)), panel);
-    ears(g, h);
+    ears(g);
+    g.userData.vent = true;
     root.add(g);
     return g;
   }
@@ -671,11 +676,12 @@ export function createRack(
     ]),
     panel,
   );
-  ears(sw, U);
+  ears(sw);
   const swu = unit("switch", sw, new Vector3(0, 0, -4.8), 10, [0.5, 0.3], 0.3);
   const hub = models.take("switch");
   swu.add(hub.root);
   const order = [1, 0, 2, 5, 6]; // the port each cable goes into
+  const PLUGGED = ["zeus", "hermes", "iris", "athena", "pve"];
   const ports = Array.from(
     { length: 8 },
     (_, i) => new Vector3((i - 3.5) * 1.66 + 0.9, -0.12, 0.2),
@@ -683,8 +689,9 @@ export function createRack(
   // Every port has two lamps. Only a cable lights them: one steady, one busy.
   ports.forEach((_, i) => {
     if (!order.includes(i)) return;
-    lamp2(hub, `led_p${i}_l`, 0);
-    lamp2(hub, `led_p${i}_r`, 6 + (i % 3) * 1.7);
+    const link = PLUGGED[order.indexOf(i)];
+    lamp2(hub, `led_p${i}_l`, 0, link);
+    lamp2(hub, `led_p${i}_r`, 6 + (i % 3) * 1.7, link);
   });
   lamp2(hub, "led_power", 0);
 
@@ -734,8 +741,6 @@ export function createRack(
     lamp2(desk, "led_back_r", rate * 0.8);
     return g;
   }
-  mini("zeus", -FACE / 4, 9, 7);
-  mini("athena", FACE / 4, 9, 8.5);
   mini("zeus", -FACE / 4, 9, 7);
   mini("athena", FACE / 4, 9, 8.5);
 
@@ -790,7 +795,9 @@ export function createRack(
   lap.add(ht);
 
   // Raspberry Pi in its red and white case.
-  const pi = drawer("iris", 5, 2, 15);
+  // It shares a sliding shelf with the phone, so that comes out first.
+  const pi = drawer("shelf", 5, 2, SHELF_REACH);
+  building = "iris";
   add(pi, sheet(FACE, 1.5, 0.25, []), panel, 0, -3.6, 0);
   [-1, 1].forEach((s) => screw(pi, s * (FACE / 2 - 0.85), -3.6));
   box(pi, 43, 0.25, 26, panel, 0, -2.95, -13, 0.05);
@@ -819,6 +826,7 @@ export function createRack(
   const stand = models.take("stand");
   stand.root.position.set(8, 0.95, -5.5);
   stand.root.rotation.y = -0.16;
+  stand.root.userData.name = "phone"; // Easier to hit than the thin phone.
   pi.add(stand.root);
   const phone = unit(
     "phone",
@@ -892,8 +900,22 @@ export function createRack(
     } else g.fillText("No live readings", 600, 330);
     faceMap.needsUpdate = true;
   }
+  /** A flat screen with rounded corners, and the picture across all of it. */
+  function screenShape(w: number, h: number, r: number) {
+    const s = new Shape(),
+      [x, y] = [w / 2 - r, h / 2 - r];
+    s.absarc(x, y, r, 0, Math.PI / 2);
+    s.absarc(-x, y, r, Math.PI / 2, Math.PI);
+    s.absarc(-x, -y, r, Math.PI, Math.PI * 1.5);
+    s.absarc(x, -y, r, Math.PI * 1.5, Math.PI * 2);
+    const g = new ShapeGeometry(s, 10),
+      { position, uv } = g.attributes;
+    for (let i = 0; i < position.count; i++)
+      uv.setXY(i, position.getX(i) / w + 0.5, position.getY(i) / h + 0.5);
+    return g;
+  }
   const glow = new Mesh(
-    new PlaneGeometry(15.2, 7.09),
+    screenShape(15.3, 7.09, 0.78),
     new MeshStandardMaterial({
       color: "#000",
       roughness: 0.08,
@@ -1045,54 +1067,82 @@ export function createRack(
     { name: "athena", y: -0.2, color: "#d9d9d6", side: 1 },
     { name: "pve", y: 6.9, color: "#d9d9d6", side: 1 },
   ];
-  const cables = new Map<
-    string,
-    { curve: CatmullRomCurve3; material: MeshStandardMaterial }
-  >();
+  interface Cable {
+    shape(head: number, tail: number, lift: number): void;
+    grow(share: number): void;
+    material: MeshStandardMaterial;
+  }
+  const cables = new Map<string, Cable>();
   cableInfo.forEach((cable, i) => {
     const from = world("switch", ports[order[i]].x, ports[order[i]].y, 0.2);
-    const home = drawers.get(cable.name)!.group.position;
+    const home = bayOf(cable.name).group.position.clone();
     const y = home.y + cable.y;
     const lane = cable.side * (26.6 + (i % 2) * 0.6);
     const drop = 2.2 + (i % 3) * 0.75,
       reach = 2 + (i % 3) * 0.7;
     const end = ends[cable.name];
-    const curve = new CatmullRomCurve3(
-      [
-        from,
-        from.clone().add(new Vector3(0, 0, 1.7)),
-        from.clone().add(new Vector3(cable.side * 2, -drop * 0.7, reach)),
-        new Vector3(cable.side * 14, from.y - drop - 0.5, FRONT + reach),
-        new Vector3(cable.side * 23, from.y - drop, FRONT + reach),
-        new Vector3(lane, from.y - drop - 2.6, FRONT + 1.6),
-        new Vector3(
-          lane,
-          MathUtils.lerp(from.y - drop - 2.6, y + 1.6, 0.6),
-          FRONT + 1.4,
-        ),
-        new Vector3(lane, y + 1.6, FRONT + 1),
-        new Vector3(lane, y, FRONT - 1.2),
-        ...(end
-          ? end.map(([ex, ey, ez]) => home.clone().add(new Vector3(ex, ey, ez)))
-          : [
-              new Vector3(lane, y - 0.2, FRONT - 12),
-              new Vector3(lane - cable.side * 3, y - 0.2, FRONT - 34),
-            ]),
-      ],
-      false,
-      "centripetal",
-    );
+    /** Both ends move with what they are plugged into; the middle hangs. */
+    const route = (head: number, tail: number, lift: number) => {
+      const z = (n: number, share = 1) => new Vector3(0, 0, n * share);
+      return new CatmullRomCurve3(
+        [
+          from.clone().add(z(head)),
+          from.clone().add(z(1.7 + head)),
+          from
+            .clone()
+            .add(new Vector3(cable.side * 2, -drop * 0.7, reach + head)),
+          new Vector3(
+            cable.side * 14,
+            from.y - drop - 0.5,
+            FRONT + reach + head * 0.5,
+          ),
+          new Vector3(cable.side * 23, from.y - drop, FRONT + reach),
+          new Vector3(lane, from.y - drop - 2.6, FRONT + 1.6),
+          new Vector3(
+            lane,
+            MathUtils.lerp(from.y - drop - 2.6, y + 1.6, 0.6),
+            FRONT + 1.4,
+          ),
+          new Vector3(lane, y + 1.6, FRONT + 1),
+          new Vector3(lane, y, FRONT - 1.2),
+          ...(end
+            ? end.map(([ex, ey, ez], k) =>
+                home
+                  .clone()
+                  .add(
+                    new Vector3(
+                      ex,
+                      ey + (k > 2 ? lift : 0),
+                      ez + tail * ([0.35, 0.8][k] ?? 1),
+                    ),
+                  ),
+              )
+            : [
+                new Vector3(lane, y - 0.2, FRONT - 12),
+                new Vector3(lane - cable.side * 3, y - 0.2, FRONT - 34),
+              ]),
+        ],
+        false,
+        "centripetal",
+      );
+    };
     const material = new MeshStandardMaterial({
       color: cable.color,
       roughness: 0.55,
       transparent: true,
     });
-    cables.set(cable.name, { curve, material });
-    add(root, new TubeGeometry(curve, 260, 0.27, 12), material);
-    box(root, 1.12, 0.84, 0.7, clear, from.x, from.y, from.z + 0.28, 0.05);
+    const tube = (head = 0, tail = 0, lift = 0) =>
+      new TubeGeometry(route(head, tail, lift), 220, 0.27, 12);
+    const line = add(root, tube(), material);
+    line.userData.keep = true;
+    line.raycast = () => {};
+    const plugIn = new Group(),
+      plugOut = new Group();
+    root.add(plugIn, plugOut);
+    box(plugIn, 1.12, 0.84, 0.7, clear, from.x, from.y, from.z + 0.28, 0.05);
     row(8, 0.11, (x) =>
       box(
-        root,
+        plugIn,
         0.05,
         0.05,
         0.4,
@@ -1103,9 +1153,9 @@ export function createRack(
         0,
       ),
     );
-    box(root, 0.98, 0.76, 0.85, material, from.x, from.y, from.z + 1, 0.16);
+    box(plugIn, 0.98, 0.76, 0.85, material, from.x, from.y, from.z + 1, 0.16);
     const relief = add(
-      root,
+      plugIn,
       new CylinderGeometry(0.29, 0.38, 0.8, 20),
       material,
       from.x,
@@ -1114,10 +1164,11 @@ export function createRack(
     );
     relief.rotation.x = Math.PI / 2;
     if (end) {
-      const tip = curve.getPointAt(1),
+      const curve = route(0, 0, 0),
+        tip = curve.getPointAt(1),
         way = curve.getTangentAt(0.995);
       const plug = box(
-        root,
+        plugOut,
         1.05,
         0.85,
         1.5,
@@ -1129,13 +1180,34 @@ export function createRack(
       );
       plug.rotation.y = Math.atan2(way.x, way.z);
     }
+    let was = "",
+      share = 1;
+    const trim = () => {
+      const { index } = line.geometry;
+      // Whole rings only, so the end is cut straight.
+      line.geometry.setDrawRange(0, Math.floor(220 * share) * 72);
+      line.visible = share > 0 && !!index;
+      plugIn.visible = share > 0 && material.opacity > 0.02;
+      plugOut.visible = share >= 1 && material.opacity > 0.02;
+    };
+    cables.set(cable.name, {
+      material,
+      grow(to) {
+        share = to;
+        trim();
+      },
+      shape(head, tail, lift) {
+        const now = [head, tail, lift].map((n) => n.toFixed(2)).join();
+        if (now === was) return;
+        was = now;
+        line.geometry.dispose();
+        line.geometry = tube(head, tail, lift);
+        plugIn.position.z = head;
+        plugOut.position.set(0, lift, tail);
+        trim();
+      },
+    });
   });
-  const packet = new Mesh(
-    new CylinderGeometry(0.36, 0.36, 2.2, 14),
-    new MeshBasicMaterial({ color: new Color("#5dff9b").multiplyScalar(1.6) }),
-  );
-  packet.visible = false;
-  root.add(packet);
 
   // ---- Glass door, hinged on the left
   const door = new Group();
@@ -1192,9 +1264,7 @@ export function createRack(
   const cs = document.createElement("canvas");
   cs.width = cs.height = 256;
   const cg = cs.getContext("2d")!;
-  cg.filter = "blur(18px)";
-  cg.fillStyle = "#000";
-  cg.fillRect(52, 52, 152, 152);
+  softly(cg, 18, "#000", () => cg.fillRect(52, 52, 152, 152));
   const blob = new CanvasTexture(cs);
   const contact = new Mesh(
     new PlaneGeometry(W * 1.68, D * 1.68),
@@ -1322,10 +1392,18 @@ export function createRack(
   const nightOnly = [lit, halo, pendant];
   nightOnly.forEach((o) => (o.visible = false));
   // A soft shadow for the machine that is out, on its own layer.
+  const round = document.createElement("canvas");
+  round.width = round.height = 256;
+  const rg = round.getContext("2d")!;
+  softly(rg, 26, "#000", () => {
+    rg.beginPath();
+    rg.ellipse(128, 128, 62, 50, 0, 0, 7);
+    rg.fill();
+  });
   const under = new Mesh(
     new PlaneGeometry(1, 1),
     new MeshBasicMaterial({
-      map: blob,
+      map: new CanvasTexture(round),
       transparent: true,
       opacity: 0,
       depthWrite: false,
@@ -1336,8 +1414,7 @@ export function createRack(
   scene.add(under);
 
   // ---- Live state
-  const off = new Set<string>(),
-    down = new Set<string>();
+  const down = new Set<string>();
   const extras: string[] = [];
   function blank(slot: number, x: number) {
     const g = new Group();
@@ -1370,7 +1447,9 @@ export function createRack(
       const slot = extras.length < 2 ? 10 : 4,
         x = (extras.length % 2 ? 1 : -1) * (FACE / 4),
         key = `${slot}${Math.sign(x)}`;
-      spareVents[slot === 10 ? 0 : 1].visible = false;
+      const vent = spareVents[slot === 10 ? 0 : 1];
+      vent.visible = false;
+      vent.userData.gone = true;
       blanks.get(key)?.removeFromParent();
       bake(mini(name, x, slot, 6 + extras.length * 2));
       extras.push(name);
@@ -1419,9 +1498,66 @@ export function createRack(
     selected: string | null = null,
     hovered: string | null = null,
     peeked: string | null = null;
-  let swing = isOpen ? 1 : 0,
-    trip = -1,
-    target = "",
+  // The shelf with the Pi and the phone: out or in, and how far.
+  let shelf = false,
+    shelfAt = 0,
+    shelfNudge = 0;
+  const onShelf = (name: string | null) => name === "iris" || name === "phone";
+  // ---- Coming together: the machines arrive from the bottom up, then the
+  // cables, then the power, and at last the door closes.
+  const STAGGER = 0.17,
+    ARRIVE = 0.95;
+  let built = options.reduced ? Infinity : 0,
+    power = options.reduced ? 1 : 0,
+    blow = 0,
+    shown = 0,
+    passed = 0, // real seconds since the last frame
+    turnBy = 0,
+    turnByAt = 0;
+  const arrivals = [
+    pveBay,
+    ...root.children.filter((o) => o.userData.vent),
+    pi,
+    lap,
+    drawers.get("zeus")!.group,
+    drawers.get("athena")!.group,
+    sw,
+  ]
+    .sort((a, b) => a.position.y - b.position.y || a.position.x - b.position.x)
+    .map((o, i) => ({ o, y: o.position.y, z: o.position.z, at: i * STAGGER }));
+  const LANDED = (arrivals.length - 1) * STAGGER + ARRIVE,
+    WIRED = LANDED + 0.75,
+    DONE = WIRED + 0.45;
+  const arriving = () => built < DONE;
+  const push = new Map<Object3D, number>(); // how far each piece is still out
+  function assemble(dt: number) {
+    if (built === Infinity) return;
+    // By the clock, so a slow phone does not get it in slow motion. The very
+    // first frames are often late, and should not swallow the start.
+    built += ++shown < 4 ? Math.min(dt, 0.02) : Math.min(0.2, passed);
+    const over = !arriving();
+    if (over) built = Infinity;
+    for (const { o, y, z, at } of arrivals) {
+      const t = over ? 1 : MathUtils.clamp((built - at) / ARRIVE, 0, 1);
+      // Down in front of the cabinet, then in.
+      const fall = 1 - (1 - Math.min(1, t / 0.62)) ** 3,
+        home = smooth((t - 0.5) / 0.5);
+      o.visible = t > 0 && !o.userData.gone;
+      o.position.y = y + (1 - fall) * 92;
+      push.set(o, (1 - home) * 26);
+      o.position.z = z + (1 - home) * 26;
+    }
+    let k = 0;
+    cables.forEach((cable) =>
+      cable.grow(
+        over ? 1 : smooth((built - LANDED + 0.15 - k++ * 0.06) / 0.55),
+      ),
+    );
+    leads.visible = over || built > LANDED;
+    power = over ? 1 : MathUtils.clamp((built - WIRED) / 0.4, 0, 1);
+    still = 0;
+  }
+  let swing = isOpen || !options.reduced ? 1 : 0,
     time = 0,
     first = true;
   const turn = {
@@ -1442,6 +1578,7 @@ export function createRack(
     goal = new Vector3(),
     goalEye = new Vector3(),
     stage = new Vector3(),
+    aside = new Vector3(),
     v = new Vector3();
   // A slow computer gets fewer pixels and smaller shadows instead of a slideshow.
   let slow = false,
@@ -1464,8 +1601,6 @@ export function createRack(
     ticks = 0,
     count = 0, // samples in the average
     ready = 0; // how much of the finished picture shows
-  /** Something on a screen changed: work it in without starting over. */
-  const refresh = () => (todo = 400);
   const settle = (at: number, to: number, share: number, close = 0.0004) =>
     Math.abs(to - at) < close ? to : at + (to - at) * share;
   // Lays down depth only, and wipes whatever lights it covers.
@@ -1475,6 +1610,7 @@ export function createRack(
     blending: NoBlending,
     side: DoubleSide,
   });
+  let onStage = "";
   /** The still parts: the rack, and the machine that is out in front of it. */
   function picture(focus: number, n: number) {
     renderer.setRenderTarget(developer.frame);
@@ -1489,7 +1625,22 @@ export function createRack(
       renderer.clearDepth();
       camera.layers.set(1);
       light3(stage, radius * 1.7, n);
+      // Shown off like a product: brighter boxes, and more of them reflected,
+      // so black plastic and steel keep their shape.
+      const room = scene.environmentIntensity;
+      if (dark) {
+        scene.environmentIntensity = room * 2.2;
+        side.light.intensity *= 2.6;
+      } else {
+        // The silver laptop and the white Pi need far less than the black ones.
+        const extra =
+          onStage === "hermes" ? 0.05 : onStage === "iris" ? 0.2 : 1;
+        scene.environmentIntensity = room * (1 + 1.1 * extra);
+        key.light.intensity *= 1 + 0.35 * extra;
+        side.light.intensity *= 1 + 0.9 * extra;
+      }
       renderer.render(scene, camera);
+      scene.environmentIntensity = room;
     }
   }
   /** Lights, fans and data on the move, hidden correctly by the still parts. */
@@ -1543,7 +1694,8 @@ export function createRack(
     time += dt;
     const snap = first || !!options.reduced;
     const ease = (rate: number) => (snap ? 1 : 1 - Math.exp(-dt * rate));
-    const goalSwing = isOpen ? 1 : 0;
+    assemble(dt);
+    const goalSwing = isOpen || arriving() ? 1 : 0;
     if (Math.abs(goalSwing - swing) > 0.0005) {
       swing += (goalSwing - swing) * ease(3);
       still = 0;
@@ -1570,7 +1722,8 @@ export function createRack(
     // It leans a little towards the pointer.
     lean.x = settle(lean.x, leanTo.x, ease(4), 0.0008);
     lean.y = settle(lean.y, leanTo.y, ease(4), 0.0008);
-    const a = 0.42 + turn.rackAt + lean.x * 0.07;
+    turnByAt = settle(turnByAt, turnBy, ease(9), 0.0004);
+    const a = 0.42 + turn.rackAt + lean.x * 0.07 + turnByAt;
     const chosen = selected ? units.get(selected) : null;
     if (chosen) radius = settle(radius, chosen.radius, ease(6), 0.004);
     stage
@@ -1579,6 +1732,7 @@ export function createRack(
       .add(v.set(0, mid, 0));
 
     let focus = 0;
+    const coming = built !== Infinity;
     units.forEach((u, name) => {
       const before = u.p;
       const to = selected === name ? 1 : 0;
@@ -1589,7 +1743,7 @@ export function createRack(
             Math.min(u.p, to),
             Math.max(u.p, to),
           );
-      const nudgeTo = !selected && hovered === name ? 1 : 0;
+      const nudgeTo = !selected && !coming && hovered === name ? 1 : 0;
       const popTo = !selected && peeked === name ? 1 : 0;
       const nudged = nudgeTo !== u.nudge || popTo !== u.pop;
       u.pop = settle(u.pop, popTo, ease(6), 0.002);
@@ -1597,14 +1751,17 @@ export function createRack(
       const slide = smooth(u.p / 0.45),
         lift = smooth((u.p - 0.28) / 0.72);
       const bay = drawers.get(name);
+      u.out = !bay
+        ? slide
+        : bay.reach
+          ? bay.reach * slide + u.nudge * 2.5 + u.pop * 11
+          : u.nudge * 1.2 + u.pop * 8;
       if (bay)
         bay.group.position.z =
-          FRONT +
-          bay.reach * slide +
-          (bay.reach ? u.nudge * 2.5 + u.pop * 11 : 0);
+          FRONT + (push.get(bay.group) ?? 0) + (bay.reach ? u.out : 0);
       u.pivot.position.copy(u.rest);
-      if (!bay?.reach) u.pivot.position.z += u.nudge * 1.2 + u.pop * 8;
-      if (name === "phone") u.pivot.position.y += u.pop * 1.5;
+      if (bay && !bay.reach) u.pivot.position.z += u.out;
+      if (!bay) u.pivot.position.y += u.nudge * 0.35;
       u.pivot.position.lerp(v.copy(stage).sub(u.home.position), lift);
       u.pivot.rotation.set(
         MathUtils.lerp(
@@ -1619,30 +1776,54 @@ export function createRack(
         ),
         MathUtils.lerp(u.tilt.z, 0, lift),
       );
+      if (lift > 0) onStage = name;
       if (lift > 0 !== u.lift > 0) setLayer(u, lift > 0 ? 1 : 0);
       u.lift = lift;
       focus = Math.max(focus, lift);
       if (u.p !== before || nudged) still = 0;
       if (name === "hermes") {
         lapLid.rotation.x = -smooth((u.p - 0.55) / 0.45) * 1.92;
-        lapGlow.emissiveIntensity = smooth((u.p - 0.8) / 0.2);
+        lapGlow.emissiveIntensity = down.has("hermes")
+          ? 0
+          : smooth((u.p - 0.8) / 0.2);
         if (u.p > 0.6 && before <= 0.6) terminal.restart();
         if (u.p > 0.6 && terminal.step(dt)) lapMap.needsUpdate = true;
       }
       if (name === "iris") piLid.position.y = smooth((u.p - 0.65) / 0.35) * 2.6;
     });
-    // Leads come unplugged from whatever is moving.
+    // The shelf comes out for either of the two things on it.
+    const irisU = units.get("iris")!,
+      phoneU = units.get("phone")!;
+    const shelfWas = shelfAt + shelfNudge;
+    shelfAt = settle(shelfAt, shelf ? 1 : 0, ease(5), 0.001);
+    shelfNudge = settle(
+      shelfNudge,
+      !selected && !shelf && !coming && hovered === "shelf" ? 1 : 0,
+      ease(9),
+      0.002,
+    );
+    if (shelfAt + shelfNudge !== shelfWas) still = 0;
+    const shelfOut = Math.max(
+      SHELF_REACH * Math.max(shelfAt, irisU.out, phoneU.out),
+      shelfNudge * 2.5,
+      Math.max(irisU.pop, phoneU.pop) * 10,
+    );
+    pi.position.z = FRONT + (push.get(pi) ?? 0) + shelfOut;
+    // A cable stays plugged in while its machine slides, and is unplugged
+    // when the machine leaves the rack.
     const loose = (name: string) =>
-      1 -
-      MathUtils.clamp(
-        Math.max(units.get(name)!.p * 6, units.get(name)!.pop * 4),
-        0,
-        1,
-      );
-    cables.forEach(({ material }, name) => {
-      material.opacity = Math.min(
+      1 - MathUtils.clamp(units.get(name)!.lift * 9, 0, 1);
+    cables.forEach((cable, name) => {
+      const was = cable.material.opacity;
+      cable.material.opacity = Math.min(
         loose("switch"),
         ends[name] ? loose(name) : 1,
+      );
+      if (!coming && was !== cable.material.opacity) cable.grow(1);
+      cable.shape(
+        units.get("switch")!.out,
+        name === "iris" ? shelfOut : ends[name] ? units.get(name)!.out : 0,
+        name === "iris" ? irisU.nudge * 0.35 : 0,
       );
     });
     const charge = loose("phone");
@@ -1652,8 +1833,10 @@ export function createRack(
     (piLead.material as MeshStandardMaterial).opacity = loose("iris");
 
     // Link lights flicker with traffic: on most of the time, never regular.
-    leds.forEach(({ mesh, rate, name }, i) => {
-      const on = !off.has(name) && !down.has(name),
+    leds.forEach(({ mesh, rate, name, link }, i) => {
+      // A machine without power also goes quiet at its port on the switch.
+      const on =
+          !down.has(name) && !(link && down.has(link)) && power > (i % 12) / 12,
         beat =
           Math.sin(Math.floor(time * rate + i * 0.37) * 78.233 + i * 12.9898) *
           43758.5453,
@@ -1664,25 +1847,16 @@ export function createRack(
           ? 1.25
           : 0.06;
     });
-    if (!options.reduced && !down.has("pve")) {
-      spin.rotation.y -= dt * 9;
-      fans.forEach((f) => (f.rotation.z -= dt * 7));
-    }
-    if (trip >= 0) {
-      trip += dt / 1.1;
-      const c = cables.get(target)?.curve;
-      if (trip >= 1 || !c) {
-        trip = -1;
-        packet.visible = false;
-      } else {
-        packet.visible = true;
-        c.getPointAt(trip, packet.position);
-        packet.quaternion.setFromUnitVectors(
-          v.set(0, 1, 0),
-          c.getTangentAt(trip),
-        );
-      }
-    }
+    // Fans run down slowly when the power goes, as real ones do.
+    blow = settle(
+      blow,
+      options.reduced || down.has("pve") || power < 1 ? 0 : 1,
+      ease(1.4),
+      0.003,
+    );
+    spin.rotation.y -= dt * 9 * blow;
+    fans.forEach((f) => (f.rotation.z -= dt * 7 * blow));
+    (glow.material as MeshStandardMaterial).emissiveIntensity = power;
     if (minute !== clock()) paintPhone();
 
     // Camera: the whole rack, or the machine that is out.
@@ -1693,16 +1867,25 @@ export function createRack(
       88,
       smooth(Math.abs(turn.rackAt) / 1.2),
     );
-    const far = Math.max(
-      (dark ? 104 : isOpen ? 88 : 98) / (2 * tan),
-      spread / (2 * tan * camera.aspect),
+    const close = smooth(shelfAt) * (1 - focus);
+    const far = MathUtils.lerp(
+      Math.max(
+        (dark ? 104 : isOpen ? 88 : 98) / (2 * tan),
+        spread / (2 * tan * camera.aspect),
+      ),
+      // Close enough to see, and to tap, the two things on the shelf.
+      Math.max(46 / (2 * tan), 58 / (2 * tan * camera.aspect)),
+      close,
     );
     goal.set(
       (isOpen ? -8 : 0) * Math.max(0, Math.cos(turn.rackAt)),
       mid + (dark ? 7 : 0.5),
       4 * Math.max(0, Math.cos(turn.rackAt)),
     );
-    const e = (dark ? 0.045 : 0.16) + turn.tipAt + lean.y * 0.035;
+    if (close > 0)
+      goal.lerp(v.copy(pi.position).add(aside.set(-1, -0.5, -4)), close);
+    const e =
+      (dark ? 0.045 : 0.16) + turn.tipAt + lean.y * 0.035 + close * 0.16;
     goalEye
       .set(Math.sin(a) * Math.cos(e), Math.sin(e), Math.cos(a) * Math.cos(e))
       .multiplyScalar(far)
@@ -1741,10 +1924,11 @@ export function createRack(
     if ((coarse || slow) && !moving && count > 256 && !todo && ++ticks % 2)
       return;
     if (focus > 0) {
-      under.position.copy(stage).setY(stage.y - radius * 0.62);
-      under.scale.setScalar(radius * 3.1);
+      under.position.copy(stage).setY(stage.y - radius * 0.6);
+      under.rotation.z = a;
+      under.scale.setScalar(radius * 3.3);
       (under.material as MeshBasicMaterial).opacity =
-        smooth(focus * 2 - 1) * 0.2;
+        smooth(focus * 2 - 1) * 0.34;
       veil.opacity = 1 - smooth((focus - 0.2) / 0.7);
     }
     if (moving) {
@@ -1810,7 +1994,6 @@ export function createRack(
       o.castShadow = o.receiveShadow = false;
     }),
   );
-  packet.layers.set(2);
   shareLight();
   resize();
   paintPhone();
@@ -1824,7 +2007,8 @@ export function createRack(
     last = 0;
   const loop = (n: number) => {
     if (!running) return;
-    watch((n - last) / 1000);
+    passed = (n - last) / 1000;
+    watch(passed);
     step(Math.min(0.05, (n - last) / 1000 || 0));
     last = n;
     requestAnimationFrame(loop);
@@ -1857,7 +2041,8 @@ export function createRack(
       }
       if (!shown) continue;
       if (name === "door" && isOpen) continue;
-      if (name && name !== "door" && !units.get(name)?.pivot.visible)
+      if (!shelf && !selected && onShelf(name)) name = "shelf";
+      if (name && units.has(name) && !units.get(name)!.pivot.visible)
         return null;
       return name;
     }
@@ -1871,6 +2056,7 @@ export function createRack(
     at: number;
   } | null = null;
   const hover = (name: string | null) => {
+    if (name === "shelf" && shelf) name = null;
     if (name === hovered) return;
     hovered = name;
     canvas.style.cursor = name && !selected ? "pointer" : "grab";
@@ -1886,6 +2072,7 @@ export function createRack(
       at: e.timeStamp,
     };
     canvas.setPointerCapture(e.pointerId);
+    if (built !== Infinity) built = DONE; // Nobody has to wait for the show.
   });
   canvas.addEventListener("pointermove", (e) => {
     if (!press) {
@@ -1929,7 +2116,20 @@ export function createRack(
     canvas.style.cursor = "grab";
     if (!tap) return;
     options.onTouch?.();
-    const name = hit(e);
+    let name = hit(e);
+    // A tap on the shelf itself means whichever of the two is closest.
+    if (shelf && !selected && name === "shelf") {
+      const box = canvas.getBoundingClientRect();
+      const gap = (who: string) => {
+        units.get(who)!.pivot.getWorldPosition(v).project(camera);
+        return Math.hypot(
+          box.left + ((v.x + 1) / 2) * box.width - e.clientX,
+          box.top + ((1 - v.y) / 2) * box.height - e.clientY,
+        );
+      };
+      const near = gap("iris") < gap("phone") ? "iris" : "phone";
+      if (gap(near) < 90) name = near;
+    }
     if (selected) {
       if (!name) options.onPick?.(null);
       return;
@@ -1938,8 +2138,20 @@ export function createRack(
       isOpen = true;
       if (!name || name === "door") return;
     }
+    if (name === "shelf") return shelf ? undefined : slideShelf(true);
+    if (shelf && !onShelf(name)) slideShelf(false);
     if (name && name !== "door") options.onPick?.(name);
   };
+  function slideShelf(on: boolean) {
+    if (on === shelf) return;
+    shelf = on;
+    if (on) {
+      isOpen = true;
+      turn.rack = turn.tip = 0;
+    }
+    hover(null);
+    options.onShelf?.(on);
+  }
   canvas.addEventListener("pointerup", release);
   canvas.addEventListener("pointercancel", release);
   canvas.addEventListener("pointerleave", () => {
@@ -1954,6 +2166,8 @@ export function createRack(
     select(name) {
       if (name && !units.get(name)?.pivot.visible) name = null;
       if (name === selected) return;
+      if (name && built !== Infinity) built = DONE;
+      if (name && !onShelf(name)) slideShelf(false);
       selected = name;
       turn.unit = turn.pitch = 0;
       turn.unitAt = name && !options.reduced ? -0.9 : 0;
@@ -1980,16 +2194,18 @@ export function createRack(
       nightOnly.forEach((o) => (o.visible = on));
       still = 0;
     },
-    setOff(names) {
-      refresh();
-      off.clear();
-      names.forEach((name) => off.add(name));
+    /** Has the graphics card get ready without holding up the page. */
+    async prepare() {
+      camera.layers.enableAll();
+      await renderer.compileAsync(scene, camera).catch(() => {});
+      step(0);
     },
-    send(name) {
-      target = name;
-      trip = 0;
+    shelf: slideShelf,
+    turn(by) {
+      turnBy = by;
     },
     anchor(name) {
+      if (name === "shelf") name = "phone";
       const u = units.get(name);
       if (!u || !u.pivot.visible) return null;
       u.pivot.getWorldPosition(v);

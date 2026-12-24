@@ -2,6 +2,7 @@
 import { Image } from "astro:assets";
 import poster from "../assets/rack.webp";
 import posterOpen from "../assets/rack-open.webp";
+import { outline } from "../lib/outline";
 interface Props {
   open?: boolean;
 }
@@ -15,8 +16,33 @@ const { open = false } = Astro.props;
     loading="eager"
     width={1100}
   />
+  {
+    [false, true].map((night) => {
+      const { box, paths } = outline(open, night);
+      return (
+        <svg
+          class:list={["plan", night ? "by-night" : "by-day"]}
+          viewBox={box}
+          aria-hidden="true"
+        >
+          {paths.map((d, i) => (
+            <path d={d} pathLength="1" style={`--i:${i}`} />
+          ))}
+        </svg>
+      );
+    })
+  }
+  <noscript
+    ><style is:inline>
+      .rack-stage img {
+        opacity: 1 !important;
+      }
+      .rack-stage .plan {
+        display: none !important;
+      }
+    </style></noscript
+  >
   <canvas aria-hidden="true"></canvas>
-  <div class="pins" data-pins aria-hidden="true"></div>
   <p class="tip" data-tip aria-hidden="true" hidden></p>
   <button type="button" class="put-back" data-back hidden>Put it back</button>
   <p class="note" data-note></p>
@@ -46,23 +72,67 @@ const { open = false } = Astro.props;
       linear-gradient(#0000, #000 5%, #000 95%, #0000);
     mask-composite: intersect;
   }
+  /* The picture is only for browsers that cannot draw the 3D version. */
   img {
     object-fit: contain;
-    transition: opacity 0.15s;
-  }
-  :global([data-theme="night"]) .rack-stage:not([data-ready="flat"]) img {
     opacity: 0;
+    pointer-events: none;
+  }
+  [data-ready="flat"] img {
+    opacity: 1;
   }
   canvas {
     opacity: 0;
-    transition: opacity 0.4s 0.1s;
+    transition: opacity 0.7s;
   }
   [data-ready=""] canvas {
     opacity: 1;
   }
-  [data-ready=""] img {
-    opacity: 0;
+  /* Until then, a drawing of the empty rack takes shape. */
+  .plan {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 0.3;
+    stroke-linecap: round;
+    stroke-linejoin: round;
     pointer-events: none;
+    transition: opacity 0.7s 0.2s;
+  }
+  .plan path {
+    stroke-dasharray: 1;
+    animation:
+      plan 0.9s calc(var(--i) * 0.07s) cubic-bezier(0.5, 0, 0.2, 1) backwards,
+      wait 1.8s 2s ease-in-out infinite alternate;
+  }
+  @keyframes plan {
+    from {
+      stroke-dashoffset: 1;
+    }
+    to {
+      stroke-dashoffset: 0;
+    }
+  }
+  @keyframes wait {
+    to {
+      opacity: 0.35;
+    }
+  }
+  [data-ready] .plan {
+    opacity: 0;
+  }
+  [data-ready] .plan path {
+    animation-play-state: paused;
+  }
+  .by-night,
+  :global([data-theme="night"]) .by-day {
+    display: none;
+  }
+  :global([data-theme="night"]) .by-night {
+    display: block;
   }
   .tip {
     position: absolute;
@@ -79,27 +149,6 @@ const { open = false } = Astro.props;
   }
   .tip :global(b) {
     margin-right: 5px;
-  }
-  .pins :global(span) {
-    position: absolute;
-    top: 0;
-    left: 0;
-    padding: 2px 10px;
-    border-radius: 5px;
-    background: #e8eaec;
-    color: #111214;
-    font: 600 0.85rem/1.5 var(--mono);
-    white-space: nowrap;
-    pointer-events: none;
-  }
-  .pins :global([data-tone="ready"]) {
-    background: #6fdc9a;
-  }
-  .pins :global([data-tone="busy"]) {
-    background: #f4c766;
-  }
-  .pins :global([data-tone="bad"]) {
-    background: #ff9d8e;
   }
   .note {
     position: absolute;

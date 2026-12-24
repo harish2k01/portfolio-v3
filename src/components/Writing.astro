@@ -1,17 +1,17 @@
 ---
-import Diagram from "./Diagram.astro";
+import type { ImageMetadata } from "astro";
+import { Image } from "astro:assets";
 import Icon from "./Icon.astro";
 import { profile } from "../data/profile";
 import blog from "../data/blog.json";
-// New articles arrive by themselves, so their picture is chosen from the title.
-const picture = (title: string) =>
-  /sofka|k9s|terminal|command line/i.test(title)
-    ? "terminal"
-    : /loki|alloy|observab|grafana|prometheus|logs|metric/i.test(title)
-      ? "logs"
-      : /home ?lab|self-?host|proxmox/i.test(title)
-        ? "home"
-        : "article";
+import { coverFile } from "../lib/covers.mjs";
+// Each article brings its own cover, saved by `scripts/blog.mjs`.
+const covers = import.meta.glob<{ default: ImageMetadata }>(
+  "../data/covers/*.webp",
+  { eager: true },
+);
+const coverOf = (url: string) =>
+  covers[`../data/covers/${coverFile(url)}`]?.default;
 const topics = [
   ["Kubernetes", "kubernetes"],
   ["Home Lab", "home-lab"],
@@ -30,15 +30,27 @@ const day = (date: string) =>
 
 <div class="articles">
   {
-    blog.articles.map((article) => (
-      <a href={article.url} target="_blank" rel="noopener noreferrer" data-rise>
-        <div class="art">
-          <Diagram type={picture(article.title)} />
-        </div>
-        <time datetime={article.date}>{day(article.date)}</time>
-        <h3>{article.title}</h3>
-      </a>
-    ))
+    blog.articles.map((article) => {
+      const cover = coverOf(article.url);
+      return (
+        <a
+          href={article.url}
+          target="_blank"
+          rel="noopener noreferrer"
+          data-rise
+        >
+          <div class="art">
+            {cover ? (
+              <Image src={cover} alt="" width={960} height={540} />
+            ) : (
+              <span aria-hidden="true">{article.title}</span>
+            )}
+          </div>
+          <time datetime={article.date}>{day(article.date)}</time>
+          <h3>{article.title}</h3>
+        </a>
+      );
+    })
   }
 </div>
 <div class="more">
@@ -82,15 +94,28 @@ const day = (date: string) =>
   }
   .art {
     display: grid;
-    place-items: center;
+    aspect-ratio: 16 / 9;
     margin-bottom: 18px;
-    padding: 26px;
+    overflow: hidden;
     border-radius: 10px;
     background: var(--panel);
-    transition: background 0.2s;
   }
-  a:hover .art {
-    background: var(--panel-strong);
+  .art :global(img) {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+    transition: scale 0.45s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  a:is(:hover, :focus-visible) .art :global(img) {
+    scale: 1.045;
+  }
+  .art span {
+    align-self: end;
+    padding: 24px;
+    font-size: 1.5rem;
+    font-weight: 600;
+    line-height: 1.15;
+    letter-spacing: -0.03em;
   }
   time {
     color: var(--soft);

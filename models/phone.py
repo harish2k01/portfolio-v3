@@ -9,7 +9,7 @@ def build():
     L, H = 15.92, 7.52
     plate(rrect(0, 0, L, H, 1.02, 14), [], 0.78, "frame", edge=0.3, eseg=8, centred=True)
     plate(rrect(0, 0, L - 0.16, H - 0.16, 0.95, 14), [], 0.1, "glass", (0, 0, 0.43), edge=0.045, eseg=4)
-    plate(rrect(0, 0, L - 0.14, H - 0.14, 0.95, 14), [], 0.12, "blue", (0, 0, -0.44), (0, math.pi, 0), 0.055, 4)
+    plate(rrect(0, 0, L - 0.14, H - 0.14, 0.95, 14), [], 0.12, "back", (0, 0, -0.44), (0, math.pi, 0), 0.055, 4)
     back = Matrix.Translation((0, 0, -0.44)) @ Matrix.Rotation(math.pi, 4, "Y")
     on = lambda ob: place(ob, back @ placed(ob))
     # Seen from behind, x is mirrored: the top of the phone is at +x here.
@@ -22,7 +22,7 @@ def build():
     on(cyl(0.24, 0.02, "white", (3.75, 2.5, 0.004), seg=32, edge=0.005))
     on(text("48MP DUAL CAMERA", 0.2, "ink", (3.3, 2.5, 0.002), (0, 0, 0), align="RIGHT", depth=0.001))
     on(plate(disc(3.9, 0, 0.64, 56), [disc(3.9, 0, 0.56, 56)], 0.03, "frame", (0, 0, 0.012), edge=0.01, eseg=2))
-    on(plate(disc(3.9, 0, 0.56, 56), [], 0.03, "blue", (0, 0, -0.004), edge=0.02, eseg=2))
+    on(plate(disc(3.9, 0, 0.56, 56), [], 0.03, "back", (0, 0, -0.004), edge=0.02, eseg=2))
     on(text("Redmi", 0.72, "ink", (-5.9, 0, 0.002), (0, 0, -math.pi / 2), "arialbd", depth=0.001))
     # Edges: buttons, charging socket, speaker holes.
     box(1.0, 0.12, 0.22, "frame", (-1.2, H / 2 + 0.02, 0), 0.05, 3)

@@ -42,6 +42,10 @@ html {
   -webkit-text-size-adjust: 100%;
 }
 body {
+  display: flex;
+  flex-direction: column;
+  min-height: 100vh;
+  min-height: 100svh;
   margin: 0;
   background: var(--paper);
   color: var(--ink);
@@ -222,7 +226,9 @@ button {
   position: sticky;
   z-index: 40;
   top: 0;
+  background: var(--paper);
   background: color-mix(in srgb, var(--paper) 94%, transparent);
+  -webkit-backdrop-filter: blur(10px);
   backdrop-filter: blur(10px);
 }
 .header-inner {
@@ -232,10 +238,24 @@ button {
   height: 72px;
 }
 .brand {
+  display: flex;
+  gap: 12px;
+  align-items: center;
   padding-block: 10px;
   font-size: 1.1rem;
   font-weight: 600;
   letter-spacing: -0.02em;
+}
+.brand-mark {
+  font-size: 1.85rem;
+  font-weight: 750;
+  line-height: 1;
+  letter-spacing: -0.1em;
+  transform: translateY(-2px);
+}
+.brand-mark i {
+  color: var(--good);
+  font-style: normal;
 }
 .navigation {
   display: flex;
@@ -290,24 +310,29 @@ button {
   background: none;
 }
 .site-footer {
+  margin-top: auto;
+  border-top: 1px solid var(--line);
+  background: var(--panel);
+}
+.site-footer > div {
   display: flex;
   flex-wrap: wrap;
-  gap: 12px 28px;
+  gap: 4px 28px;
   align-items: center;
-  padding-block: 32px 150px;
+  min-height: 116px;
 }
-.site-footer div {
+.site-footer .links {
   display: flex;
   gap: 4px;
 }
-.site-footer div a {
+.site-footer .links a {
   display: grid;
   place-items: center;
   width: 44px;
   height: 44px;
   border-radius: 8px;
 }
-.site-footer div a:hover {
+.site-footer .links a:hover {
   background: var(--raised);
 }
 .not-found {
@@ -316,7 +341,14 @@ button {
   justify-items: start;
   padding-block: 12vh 16vh;
 }
-@media (max-width: 900px) {
+@media (max-width: 700px) {
+  /* The DeLorean is parked at the right-hand end. */
+  .site-footer > div {
+    align-content: center;
+    padding-right: 170px;
+  }
+}
+@media (max-width: 1060px) {
   .menu-button {
     display: block;
   }
@@ -360,4 +392,11 @@ button {
     animation: none !important;
     transition: none !important;
   }
+}
+/* Things that slide in from the side must not widen the page on the way. */
+body {
+  overflow-x: clip;
+}
+.site-header .brand {
+  white-space: nowrap;
 }

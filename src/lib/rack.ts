@@ -137,7 +137,8 @@ export const lastKnown: Rack = {
 export async function fetchRack(url = "/api/rack.json"): Promise<Rack | null> {
   try {
     const response = await fetch(url, {
-      signal: AbortSignal.timeout(12_000),
+      // Older browsers cannot time out by themselves; they just wait longer.
+      signal: AbortSignal.timeout?.(12_000),
       cache: "no-store",
     });
     return response.ok ? parseRack(await response.json()) : null;

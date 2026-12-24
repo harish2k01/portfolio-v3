@@ -20,7 +20,7 @@ const onHome = Astro.url.pathname === "/";
 // Social share card, rendered by `npm run asset:og`.
 const ogImage = new URL("/og.png", Astro.site);
 const ogImageAlt =
-  "Harish Thangadurai, Site Reliability Engineer. I keep systems running, at work and at home.";
+  "Harish Thangadurai, Site Reliability Engineer. I make systems make sense.";
 const nav = [
   ["About", "/#about"],
   ["Projects", "/#work"],
@@ -91,12 +91,21 @@ const nav = [
     <a class="skip-link" href="#main">Skip to content</a>
     <header class="site-header">
       <div class="container header-inner">
-        <a href="/" class="brand">Harish Thangadurai</a>
+        <a href="/" class="brand"
+          ><span class="brand-mark" aria-hidden="true">h<i>:</i></span>Harish
+          Thangadurai</a
+        >
         <nav aria-label="Main navigation" id="navigation" class="navigation">
           <a
             href="/rack/"
             aria-current={Astro.url.pathname === "/rack/" ? "page" : undefined}
             >Rack</a
+          >
+          <a
+            href="/deploy/"
+            aria-current={Astro.url.pathname === "/deploy/"
+              ? "page"
+              : undefined}>Ship a change</a
           >
           {
             nav.map(([label, href]) => (
@@ -131,22 +140,28 @@ const nav = [
       </div>
     </header>
     <main id="main"><slot /></main>
-    <footer class="container site-footer">
-      <a href="/" class="brand">Harish Thangadurai</a>
-      <div>
-        <a
-          target="_blank"
-          rel="noopener noreferrer"
-          href={profile.github}
-          aria-label="Harish on GitHub"><Icon name="github" size={21} /></a
-        ><a
-          target="_blank"
-          rel="noopener noreferrer"
-          href={profile.linkedin}
-          aria-label="Harish on LinkedIn"><Icon name="linkedin" size={21} /></a
-        ><a href={`mailto:${profile.email}`} aria-label="Email Harish"
-          ><Icon name="mail" size={21} /></a
-        ><a href="#main" aria-label="Back to top">↑</a>
+    <footer class="site-footer">
+      <div class="container">
+        <a href="/" class="brand"
+          ><span class="brand-mark" aria-hidden="true">h<i>:</i></span>Harish
+          Thangadurai</a
+        >
+        <div class="links">
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href={profile.github}
+            aria-label="Harish on GitHub"><Icon name="github" size={21} /></a
+          ><a
+            target="_blank"
+            rel="noopener noreferrer"
+            href={profile.linkedin}
+            aria-label="Harish on LinkedIn"
+            ><Icon name="linkedin" size={21} /></a
+          ><a href={`mailto:${profile.email}`} aria-label="Email Harish"
+            ><Icon name="mail" size={21} /></a
+          ><a href="#main" aria-label="Back to top">↑</a>
+        </div>
       </div>
     </footer>
     <DeLorean />
@@ -200,7 +215,7 @@ const nav = [
           toggle.focus();
         }
       });
-      matchMedia("(min-width: 901px)").addEventListener("change", closeMenu);
+      matchMedia("(min-width: 1061px)").addEventListener("change", closeMenu);
       document
         .querySelectorAll<HTMLButtonElement>("[data-copy-email]")
         .forEach((button) =>
@@ -268,13 +283,18 @@ const nav = [
           animations.delete(element);
           return;
         }
+        const from = {
+          left: "translateX(-44px)",
+          right: "translateX(44px)",
+          grow: "scale(.93)",
+        }[element.dataset.rise ?? ""];
         const animation = element.animate(
           [
-            { opacity: 0, transform: "translateY(12px)" },
-            { opacity: 1, transform: "translateY(0)" },
+            { opacity: 0, transform: from ?? "translateY(34px)" },
+            { opacity: 1, transform: "none" },
           ],
           {
-            duration: 450,
+            duration: 800,
             delay,
             easing: "cubic-bezier(.22,1,.36,1)",
             fill: "backwards",
@@ -293,7 +313,7 @@ const nav = [
             show(
               entry.target as HTMLElement,
               true,
-              Math.min(index++ * 60, 120),
+              Math.min(index++ * 90, 360),
             );
           }
         },

@@ -42,16 +42,9 @@ export const machineNotes: Record<string, MachineNote> = {
     story:
       "One machine pretending to be three. It runs Proxmox, and everything on it is virtual.",
   },
-  truenas: {
-    title: "TrueNAS",
-    model: "Virtual machine",
-    story: "Network storage for the big files: media, backups and photos.",
-  },
-  jellyfin: {
-    title: "Jellyfin",
-    model: "Container",
-    story: "Streams my films and shows around the house.",
-  },
+  // These two only appear as rows inside pve, so they need no story.
+  truenas: { title: "TrueNAS", story: "" },
+  jellyfin: { title: "Jellyfin", story: "" },
   switch: {
     title: "Switch",
     model: "Network",

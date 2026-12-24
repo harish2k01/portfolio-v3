@@ -9,8 +9,6 @@ export interface RackView {
   update(rack: Rack, live: boolean): void;
   /** Slides a machine forward while its name is pointed at. */
   peek(name: string | null): void;
-  /** Small labels pinned to machines, such as the version running there. */
-  tags(items: { at: string; text: string; tone: string }[]): void;
 }
 export function mountRack(
   root: HTMLElement,
@@ -23,15 +21,14 @@ export function mountRack(
   const canvas = root.querySelector("canvas")!,
     tip = root.querySelector<HTMLElement>("[data-tip]")!,
     note = root.querySelector<HTMLElement>("[data-note]")!;
-  const back = root.querySelector<HTMLButtonElement>("[data-back]")!,
-    pins = root.querySelector<HTMLElement>("[data-pins]")!;
+  const back = root.querySelector<HTMLButtonElement>("[data-back]")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
   const touch = matchMedia("(hover: none)").matches;
   let rack: Rack = lastKnown,
     live = false,
     over: string | null = null,
     touched = false,
-    pinned: { at: string; el: HTMLElement }[] = [];
+    shelf = false;
   const view: RackView = {
     model: null,
     selected: null,
@@ -43,7 +40,6 @@ export function mountRack(
       view.model?.peek(null);
       over = null;
       root.toggleAttribute("data-out", !!name);
-      back.hidden = !name || root.dataset.ready === "flat";
       hint();
       follow();
       options.onSelect(name);
@@ -55,34 +51,42 @@ export function mountRack(
     },
     peek(name) {
       if (name) touched = true;
-      if (!view.selected) view.model?.peek(name);
-    },
-    tags(items) {
-      pinned = items.map(({ at, text, tone }) => {
-        const el = document.createElement("span");
-        el.textContent = text;
-        el.dataset.tone = tone;
-        return { at, el };
-      });
-      pins.replaceChildren(...pinned.map((p) => p.el));
+      if (view.selected) return;
+      view.model?.peek(name);
+      over = name && view.model?.has(name) ? name : null;
+      if (over) label(over, options.roleOf(over));
       follow();
     },
   };
+  /** No 3D here: show the picture, and let the list do the rest. */
+  function flat() {
+    view.model?.setRunning(false);
+    view.model = null;
+    root.dataset.ready = "flat";
+    root.dataset.built = "";
+    back.hidden = tip.hidden = true;
+    note.textContent =
+      "Your browser can’t draw the 3D version, so here’s a picture.";
+  }
   function hint() {
+    if (root.dataset.ready === "flat") return;
+    back.hidden = !(view.selected || shelf) || root.dataset.ready === "flat";
+    back.textContent = view.selected ? "Put it back" : "Push the shelf in";
     note.textContent = view.selected
       ? "Drag to turn it around"
-      : `Drag to look around. ${touch ? "Tap" : "Click"} a machine to take it out.`;
+      : shelf
+        ? `${touch ? "Tap" : "Click"} iris or the phone to take it out.`
+        : `Drag to look around. ${touch ? "Tap" : "Click"} a machine to take it out.`;
   }
   function place(el: HTMLElement, name: string, lift: number) {
     const at = view.model?.anchor(name);
-    el.hidden = !at || (!!view.selected && el !== tip);
+    el.hidden = !at;
     if (at)
       el.style.transform = `translate(${Math.min(canvas.clientWidth - 90, Math.max(90, at.x))}px, ${at.y - lift}px) translate(-50%, -100%)`;
   }
   function follow() {
     if (over) place(tip, over, 16);
     else tip.hidden = true;
-    pinned.forEach((p) => place(p.el, p.at, -8));
   }
   const label = (name: string, text: string) => {
     tip.replaceChildren(
@@ -90,9 +94,11 @@ export function mountRack(
       ` ${text}`,
     );
   };
-  back.addEventListener("click", () => view.select(null));
+  const goBack = () =>
+    view.selected ? view.select(null) : view.model?.shelf(false);
+  back.addEventListener("click", goBack);
   addEventListener("keydown", (e) => {
-    if (e.key === "Escape" && view.selected) view.select(null);
+    if (e.key === "Escape") goBack();
   });
   hint();
 
@@ -116,12 +122,30 @@ export function mountRack(
           if (name) touched = true;
           model.peek(null);
           over = name === "door" ? null : name;
-          if (over) label(over, options.roleOf(over));
+          if (over === "shelf") label("Shelf", "iris and the phone");
+          else if (over) label(over, options.roleOf(over));
           follow();
         },
+        onShelf: (out) => {
+          shelf = out;
+          hint();
+        },
       });
+      model.setRack(rack, live);
+      await model.prepare();
       view.model = model;
       model.setRack(rack, live);
+      // The rack turns a little as the page scrolls past it.
+      if (!reduced && !touch)
+        addEventListener(
+          "scroll",
+          () => {
+            const box = canvas.getBoundingClientRect();
+            if (box.bottom > 0)
+              model.turn(Math.min(0.55, (Math.max(0, scrollY) / 900) * 0.55));
+          },
+          { passive: true },
+        );
       const night = () =>
         model.night(document.documentElement.dataset.theme === "night");
       night();
@@ -136,8 +160,11 @@ export function mountRack(
         model.resize();
         follow();
       }).observe(canvas);
+      // Phones may take the graphics memory back while the page is away.
+      canvas.addEventListener("webglcontextlost", flat);
       let seen = true;
-      const update = () => model.setRunning(seen && !document.hidden);
+      const update = () =>
+        model.setRunning(seen && !document.hidden && view.model === model);
       new IntersectionObserver(([entry]) => {
         seen = entry.isIntersecting;
         update();
@@ -145,12 +172,13 @@ export function mountRack(
       document.addEventListener("visibilitychange", update);
       update();
       const track = () => {
-        if (over || pinned.length) follow();
+        if (over) follow();
         requestAnimationFrame(track);
       };
       requestAnimationFrame(track);
       root.dataset.ready = "";
-      if (options.open) setTimeout(() => model.open(true), 350);
+      setTimeout(() => (root.dataset.built = ""), reduced ? 0 : 3600);
+      if (options.open) model.open(true);
       // Nobody has touched it yet: slide one machine forward and say what to do.
       let shown = 0;
       const nudge = () => {
@@ -165,17 +193,13 @@ export function mountRack(
           setTimeout(nudge, 7000);
         }, 4200);
       };
-      if (!reduced) setTimeout(nudge, options.open ? 2600 : 5000);
+      if (!reduced) setTimeout(nudge, options.open ? 6500 : 8000);
       if (import.meta.env.DEV) Object.assign(window, { rack: model });
     } catch (error) {
       console.warn("3D view unavailable", error); // No WebGL: the picture and the list remain.
-      root.dataset.ready = "flat";
-      back.hidden = true;
-      note.textContent =
-        "Your browser can’t draw the 3D version, so here’s a picture.";
+      flat();
     }
   }
-  if (document.readyState === "complete") void start();
-  else addEventListener("load", () => void start());
+  void start();
   return view;
 }

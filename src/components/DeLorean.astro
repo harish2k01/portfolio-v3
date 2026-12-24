@@ -1,5 +1,8 @@
 ---
+import { Image } from "astro:assets";
 import { versions } from "../data/versions";
+import wide from "../assets/film/wide.mp4";
+import tall from "../assets/film/tall.mp4";
 ---
 
 <div class="corner" data-corner>
@@ -8,6 +11,12 @@ import { versions } from "../data/versions";
     {
       versions.map((v) => (
         <a href={v.href} data-year={v.year}>
+          <Image
+            src={v.picture}
+            alt={`The ${v.id} homepage`}
+            width={640}
+            height={400}
+          />
           <b>{v.id}</b> <span>{v.text}</span> <i>{v.year}</i>
         </a>
       ))
@@ -28,9 +37,11 @@ import { versions } from "../data/versions";
   role="dialog"
   aria-modal="true"
   aria-label="Travelling to an older version of this site"
+  data-wide={wide}
+  data-tall={tall}
   hidden
 >
-  <div class="flash" aria-hidden="true"></div>
+  <video muted playsinline preload="none" aria-hidden="true"></video>
   <p class="speed" aria-hidden="true"><b>0</b> mph</p>
   <p class="visually-hidden" role="status"></p>
   <button type="button">Stay here</button>
@@ -46,11 +57,19 @@ import { versions } from "../data/versions";
   let car: Awaited<
     ReturnType<typeof import("../scripts/car/corner").cornerCar>
   > | null = null;
+  const film = trip.querySelector("video")!;
+  const speed = trip.querySelector("b")!;
+  /** When the car leaves, in seconds into the film. */
+  const GONE = 3.7;
   let stop: (() => void) | null = null;
 
   // The page comes first: the car is fetched once the browser is idle.
+  // Where there is a rack, that comes together first, undisturbed.
   const load = async () => {
     try {
+      const rack = document.querySelector<HTMLElement>("[data-rack]");
+      for (let i = 0; rack && i < 40 && !("built" in rack.dataset); i++)
+        await new Promise((done) => setTimeout(done, 250));
       const { cornerCar } = await import("../scripts/car/corner");
       await document.fonts.load('700 40px "Geist Variable"');
       car = await cornerCar(canvas, reduced.matches);
@@ -77,9 +96,10 @@ import { versions } from "../data/versions";
 
   function toggle(open: boolean) {
     menu.hidden = !open;
+    if (open) corner.removeAttribute("data-aside");
     button.setAttribute("aria-expanded", String(open));
     car?.hurry(open);
-    if (open) void import("../scripts/car/jump");
+    if (open && !reduced.matches) fetchFilm();
   }
   button.addEventListener("click", () => toggle(menu.hidden));
   button.addEventListener("pointerenter", () => car?.hurry(true));
@@ -90,6 +110,25 @@ import { versions } from "../data/versions";
   document.addEventListener("click", (event) => {
     if (!menu.hidden && !corner.contains(event.target as Node)) toggle(false);
   });
+  // On a phone it pulls over while the visitor scrolls down, and comes back
+  // when they scroll up or reach the end, so it never sits on what they read.
+  let lastY = scrollY;
+  const small = matchMedia("(max-width: 760px)");
+  const park = () => {
+    const end = innerHeight + scrollY > document.body.scrollHeight - 60;
+    const down = scrollY > lastY + 4,
+      up = scrollY < lastY - 4;
+    if (!small.matches || end || (up && !corner.dataset.shy))
+      corner.removeAttribute("data-aside");
+    else if (down && menu.hidden) corner.dataset.aside = "";
+    if (up || down) lastY = scrollY;
+  };
+  // This page has buttons where the car would stand.
+  if (location.pathname === "/deploy/") {
+    corner.dataset.shy = "1";
+    if (small.matches) corner.dataset.aside = "";
+  }
+  addEventListener("scroll", park, { passive: true });
   addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (stop) back();
@@ -99,13 +138,49 @@ import { versions } from "../data/versions";
     }
   });
 
+  /** The film is only fetched once somebody opens the menu. */
+  function fetchFilm() {
+    const src = matchMedia("(orientation: portrait)").matches
+      ? trip.dataset.tall!
+      : trip.dataset.wide!;
+    if (film.getAttribute("src") !== src) film.src = src;
+    film.preload = "auto";
+  }
+  function drive(arrive: () => void) {
+    let frame = 0;
+    // A film that cannot start must not keep anyone from the site they chose.
+    const late = setTimeout(arrive, 6000);
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      if (film.currentTime > 0) clearTimeout(late);
+      const run = Math.min(1, film.currentTime / GONE);
+      speed.textContent = String(
+        Math.round(88 * (0.12 * run + 0.88 * run ** 1.7)),
+      );
+      trip.toggleAttribute("data-gone", film.currentTime > GONE);
+      trip.toggleAttribute(
+        "data-over",
+        film.duration > 0 && film.currentTime > film.duration - 0.5,
+      );
+    };
+    film.currentTime = 0;
+    film.onended = film.onerror = arrive;
+    film.play().catch(arrive);
+    tick();
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(late);
+      film.onended = film.onerror = null;
+      film.pause();
+    };
+  }
+
   const others = () =>
     document.querySelectorAll<HTMLElement>("body > :not(.trip)");
   function back() {
     stop?.();
     stop = null;
     trip.hidden = true;
-    trip.querySelector("canvas")?.remove();
     document.documentElement.style.overflow = "";
     others().forEach((el) => (el.inert = false));
     car?.run(!document.hidden);
@@ -115,37 +190,25 @@ import { versions } from "../data/versions";
   // Coming back with the browser's Back button must not land on the road.
   addEventListener("pageshow", (event) => event.persisted && stop && back());
 
-  menu.addEventListener("click", async (event) => {
+  menu.addEventListener("click", (event) => {
     const link = (event.target as Element).closest("a");
     const plain =
       event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
-    if (!link || !plain || reduced.matches || corner.dataset.ready === "flat")
-      return;
+    if (!link || !plain || reduced.matches) return;
     event.preventDefault();
     toggle(false);
-    try {
-      const { jump } = await import("../scripts/car/jump");
-      const view = document.createElement("canvas");
-      view.setAttribute("aria-hidden", "true");
-      trip.prepend(view);
-      trip.hidden = false;
-      delete trip.dataset.flash;
-      document.documentElement.style.overflow = "hidden";
-      others().forEach((el) => (el.inert = true));
-      trip.querySelector('[role="status"]')!.textContent =
-        `Destination: ${link.dataset.year}`;
-      trip.querySelector("button")!.focus();
-      car?.run(false);
-      const speed = trip.querySelector("b")!;
-      stop = await jump(
-        view,
-        (mph) => (speed.textContent = String(mph)),
-        () => (trip.dataset.flash = ""),
-        () => location.assign(link.href),
-      );
-    } catch {
+    fetchFilm();
+    trip.hidden = false;
+    document.documentElement.style.overflow = "hidden";
+    others().forEach((el) => (el.inert = true));
+    trip.querySelector('[role="status"]')!.textContent =
+      `Destination: ${link.dataset.year}`;
+    trip.querySelector("button")!.focus();
+    car?.run(false);
+    stop = drive(() => {
+      stop?.();
       location.assign(link.href);
-    }
+    });
   });
 </script>
 
@@ -165,6 +228,18 @@ import { versions } from "../data/versions";
     border: 0;
     border-radius: 14px;
     background: none;
+  }
+  @media (max-width: 760px) {
+    .corner {
+      transition: translate 0.5s cubic-bezier(0.3, 0, 0.2, 1);
+    }
+    .corner[data-aside] {
+      translate: 68% 0;
+    }
+    .corner > button {
+      width: 172px;
+      height: 101px;
+    }
   }
   .corner canvas {
     /* The headlight beam fades out instead of stopping at the edge. */
@@ -216,6 +291,7 @@ import { versions } from "../data/versions";
     font-weight: 600;
   }
   .where a {
+    position: relative;
     display: flex;
     gap: 10px;
     align-items: center;
@@ -225,6 +301,43 @@ import { versions } from "../data/versions";
   }
   .where a:is(:hover, :focus-visible) {
     background: var(--paper);
+  }
+  /* Pointing at a version shows what that site looks like. */
+  .where :global(img) {
+    position: absolute;
+    right: calc(100% + 18px);
+    bottom: 0;
+    width: 340px;
+    max-width: none;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 18px 50px rgb(10 12 16 / 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(10px) scale(0.97);
+    transform-origin: right bottom;
+    transition:
+      opacity 0.18s,
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .where a:is(:hover, :focus-visible) :global(img) {
+    opacity: 1;
+    transform: none;
+  }
+  @media (hover: none), (max-width: 760px) {
+    /* Nothing to hover with, or no room beside the menu: show them in it. */
+    .where a {
+      flex-wrap: wrap;
+      padding: 8px 8px 6px;
+    }
+    .where :global(img) {
+      position: static;
+      width: 100%;
+      box-shadow: none;
+      opacity: 1;
+      transform: none;
+    }
   }
   .where a span {
     flex: 1;
@@ -242,26 +355,25 @@ import { versions } from "../data/versions";
     background: #070a12;
     color: #fff;
   }
-  .trip :global(canvas) {
+  .trip video {
     position: absolute;
     inset: 0;
     width: 100%;
     height: 100%;
+    object-fit: cover;
   }
-  .flash {
+  /* Fades out before the next site loads. */
+  .trip::after {
+    content: "";
     position: absolute;
     inset: 0;
-    background: #eef6ff;
+    background: #000;
     opacity: 0;
     pointer-events: none;
+    transition: opacity 0.45s;
   }
-  .trip[data-flash] .flash {
-    animation: flash 0.7s ease-out;
-  }
-  @keyframes flash {
-    from {
-      opacity: 0.92;
-    }
+  .trip[data-over]::after {
+    opacity: 1;
   }
   .speed {
     position: absolute;
@@ -269,6 +381,11 @@ import { versions } from "../data/versions";
     bottom: clamp(24px, 6vh, 56px);
     font-size: 1.2rem;
     font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 18px #000a;
+    transition: opacity 0.5s;
+  }
+  .trip[data-gone] .speed {
+    opacity: 0;
   }
   .speed b {
     font-size: clamp(4rem, 11vw, 8rem);

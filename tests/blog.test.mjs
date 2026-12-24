@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { mkdtemp, readFile, writeFile, rm } from "node:fs/promises";
+import { mkdtemp, readFile, readdir, writeFile, rm } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import {
@@ -10,6 +10,7 @@ import {
   refresh,
   fetchFeed,
 } from "../scripts/blog.mjs";
+import { coverFile } from "../src/lib/covers.mjs";
 
 const items = [1, 2, 3, 4].map((i) => ({
   title: `Article ${i}`,
@@ -162,4 +163,55 @@ test("same-day articles use publication time; invisible timestamp edits do not r
   assert.equal(contentHash(snapshot), contentHash(changedTime));
   changedTime.articles[0].published = "2026-09-28T02:30:00Z";
   assert.notEqual(contentHash(snapshot), contentHash(changedTime));
+});
+
+test("covers follow the blog, and a failed or foreign one leaves no picture", async () => {
+  const { default: sharp } = await import("sharp");
+  const image = await sharp({
+    create: { width: 32, height: 18, channels: 3, background: "#456" },
+  })
+    .png()
+    .toBuffer();
+  const dir = await mkdtemp(path.join(tmpdir(), "portfolio-covers-"));
+  const file = path.join(dir, "blog.json");
+  const covers = {
+    4: "https://harish2k01.in/content/images/a.png",
+    3: "https://harish2k01.in/content/images/missing.png",
+    2: "https://elsewhere.example/content/images/b.png",
+  };
+  const feed = `<rss><channel>${items
+    .map(
+      (item, i) =>
+        `<item><title>${item.title}</title><link>${item.url}</link><pubDate>${item.date}</pubDate><media:content url="${covers[i + 1] ?? ""}" medium="image"/></item>`,
+    )
+    .join("")}</channel></rss>`;
+  const asked = [];
+  const fetcher = async (url) => {
+    asked.push(url);
+    if (url.endsWith("/rss/")) return new Response(feed);
+    if (url.endsWith("a.png")) return new Response(image);
+    return new Response("", { status: 404 });
+  };
+  const inside = "http://ghost.ghost.svc.cluster.local:2368";
+  try {
+    const { snapshot } = await refresh({
+      strict: true,
+      file,
+      fetcher,
+      feedUrl: `${inside}/rss/`,
+    });
+    assert.deepEqual(
+      snapshot.articles.map((a) => a.cover),
+      [covers[4], undefined, undefined],
+    );
+    assert.deepEqual(await readdir(path.join(dir, "covers")), [
+      coverFile(items[3].url),
+    ]);
+    assert.ok(asked.every((url) => url.startsWith(inside)));
+    asked.length = 0;
+    await refresh({ strict: true, file, fetcher });
+    assert.ok(!asked.some((url) => url.endsWith("a.png")), "fetched once");
+  } finally {
+    await rm(dir, { recursive: true });
+  }
 });

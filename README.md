@@ -22,9 +22,10 @@ npm run preview   # preview the production build
 
 ## What's included
 
-- **Home**: intro beside the 3D rack, about, four projects with diagrams, a two-sided experience line, skills, the latest three blog articles, and contact.
-- **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. "Ship a change" is a GitOps simulation: release, broken release, scaling, a change by hand, a deleted pod and a pulled plug. It runs in the browser and never touches the real cluster.
-- **DeLorean**: turns in the corner of every page and drives to an older version of this site. Destinations are in `src/data/versions.ts`.
+- **Home**: intro beside the 3D rack, a one-button "Ship a change", about, four projects with diagrams, a two-sided experience line, skills, the latest three blog articles, and contact.
+- **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch.
+- **Ship a change** (`/deploy/`): a GitOps simulation. A release, a broken one, more copies, a change by hand, a deleted pod or a pulled plug travels from Git through Argo CD to the machines. It runs in the browser and never touches the real cluster. A link such as `/deploy/#broken` starts an action.
+- **DeLorean**: turns in the corner of every page and drives to an older version of this site. The drive is a short film, fetched only when the menu opens. Destinations are in `src/data/versions.ts`.
 - **Projects**: four project stories with diagrams, and an archive.
 - Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, metadata, sitemap, robots.txt and a real 404 page.
 
@@ -70,8 +71,11 @@ The switch and the phone do not report live data. Personal notes for every machi
 Everything is modelled in code, without downloaded models.
 
 - **Rack** (`src/scripts/rack/`): while it moves, each frame is drawn once. When it is still, `develop.ts` averages a few hundred frames lit from different directions, which gives soft shadows and dark corners close to an offline render.
+- **Machines** (`models/`): each machine is built by a Blender script and saved to `src/assets/models/`. After changing one, run `BLENDER=<path to blender> node models/build.mjs [name]`. Blender is not needed to build the site.
+- **DeLorean film** (`models/fire.py`, `flames.py`, `film.py`): simulates the fire, films it, then renders the drive. `encode.py` joins the frames. The finished films are in `src/assets/film/`.
 - **DeLorean** (`src/scripts/car/`): never stands still, so its shading is worked out ahead of time and stored in `shade.bin`. After changing the model, run `bake.ts` as described at the top of that file, or the shading will not line up.
-- Without WebGL, the pictures in `src/assets/rack*.webp` are shown and every control still works. With reduced motion, nothing moves by itself.
+- While the 3D version loads, a line drawing (`src/lib/outline.ts`) is shown from the same viewpoint; then the machines arrive one by one. If the camera or the cabinet changes, change the drawing too.
+- Without WebGL, or when a phone takes the graphics memory back, the pictures in `src/assets/rack*.webp` are shown and every control still works. With reduced motion, nothing moves by itself.
 
 ## Edit the content
 
@@ -90,7 +94,7 @@ Everything is modelled in code, without downloaded models.
 
 Update career milestones, project descriptions, and social links in the data files above. Layout and styling are separate from the content.
 
-`npm run build` fetches the latest three Tech Bytes articles from RSS. Local builds fall back to the committed snapshot if the feed is unavailable. `npm run blog:refresh` is strict and fails without modifying the snapshot when RSS is invalid or unavailable. CI uses `BLOG_MODE=snapshot` for deterministic validation. The publisher fetches strictly before building, then freezes that snapshot for Docker.
+`npm run build` fetches the latest three Tech Bytes articles from RSS, with a small copy of each cover in `src/data/covers/`. Local builds fall back to the committed snapshot if the feed is unavailable. `npm run blog:refresh` is strict and fails without modifying the snapshot when RSS is invalid or unavailable. CI uses `BLOG_MODE=snapshot` for deterministic validation. The publisher fetches strictly before building, then freezes that snapshot for Docker.
 
 The build also reads each public repository's last change from GitHub, with the same fallback. A public repository with the `portfolio` topic and a description is added to the project archive automatically.
 
@@ -146,7 +150,7 @@ The repository's workflows use a dedicated ARC runner and fetch RSS directly fro
 
 ## Verification
 
-`npm run validate` checks types, builds all eight HTML pages, checks local route/anchor/asset integrity, verifies essential retained content and sitemap routes, keeps the 3D engine and internal addresses off the other pages, and exercises RSS/release/image decision logic.
+`npm run validate` checks types, builds all nine HTML pages, checks local route/anchor/asset integrity, verifies essential retained content and sitemap routes, keeps the 3D engine and internal addresses off the other pages, and exercises RSS/release/image decision logic.
 
 CI additionally builds and runs the actual production container. Browser review should cover desktop and narrow mobile widths, the menu, keyboard tab navigation, the rack, the time machine, copy feedback, and project pages.
 

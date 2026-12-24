@@ -20,7 +20,7 @@ Scheduled daily at midnight UTC (`0 0 * * *`, 05:30 IST). GitHub may delay execu
 
 Only the newest stable release gets routine feed refreshes. A release whose initial image publication failed is also retried until its image metadata asset exists. If an unreleased merge is waiting because a previous run failed or was superseded, it is reconciled before refresh.
 
-The feed is `https://harish2k01.in/rss/`. Normalize, sort, deduplicate, and select the latest three articles, then hash their titles, canonical URLs, and displayed dates. Feed build timestamps, tracking parameters, and edits to older articles do not cause image churn. New articles, edits to displayed titles/links/dates, and deletions affecting the displayed three do.
+The feed is `https://harish2k01.in/rss/`. Normalize, sort, deduplicate, and select the latest three articles, then hash their titles, canonical URLs, displayed dates, and cover addresses. A cover that cannot be fetched is left out, so the next run tries again. Feed build timestamps, tracking parameters, and edits to older articles do not cause image churn. New articles, edits to displayed titles/links/dates/covers, and deletions affecting the displayed three do.
 
 | Situation                                                       | Result                                                                            |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------- |

@@ -4,6 +4,7 @@ export const GET: APIRoute = ({ site }) => {
   const routes = [
     "/",
     "/rack/",
+    "/deploy/",
     "/projects/",
     ...projects.map((project) => `/projects/${project.slug}/`),
   ];

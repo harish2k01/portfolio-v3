@@ -1,4 +1,5 @@
 // A DeLorean, modelled in code. Units are metres; z runs from nose (0) to tail.
+import { softly } from "../soft";
 import {
   BackSide,
   BoxGeometry,
@@ -1200,8 +1201,7 @@ export function groundShadow(opacity: number) {
   const c = document.createElement("canvas");
   c.width = c.height = 256;
   const g = c.getContext("2d")!;
-  g.filter = "blur(16px)";
-  g.fillRect(74, 48, 108, 160);
+  softly(g, 16, "#000", () => g.fillRect(74, 48, 108, 160));
   const m = new Mesh(
     new PlaneGeometry(4.4, 6.7),
     new MeshBasicMaterial({
