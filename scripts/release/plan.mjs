@@ -4,7 +4,17 @@ import { appendFile, writeFile } from "node:fs/promises";
 import { allPages, github } from "./github.mjs";
 import { planVersions, VERSION, compareVersions } from "./version.mjs";
 
-const git = (...args) => execFileSync("git", args, { encoding: "utf8" }).trim();
+// A private repository also asks for the token when fetching. It goes through
+// the environment, so it never shows up in a command line or an error message.
+const env = { ...process.env };
+if (process.env.GITHUB_ACTIONS && process.env.GH_TOKEN)
+  Object.assign(env, {
+    GIT_CONFIG_COUNT: "1",
+    GIT_CONFIG_KEY_0: "http.https://github.com/.extraheader",
+    GIT_CONFIG_VALUE_0: `Authorization: Basic ${Buffer.from(`x-access-token:${process.env.GH_TOKEN}`).toString("base64")}`,
+  });
+const git = (...args) =>
+  execFileSync("git", args, { encoding: "utf8", env }).trim();
 const releases = (await allPages("releases")).filter(
   (r) => !r.draft && !r.prerelease && VERSION.test(r.tag_name),
 );

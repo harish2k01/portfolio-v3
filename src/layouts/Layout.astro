@@ -1,38 +1,42 @@
 ---
-import "@fontsource-variable/bricolage-grotesque";
-import "@fontsource-variable/manrope";
-import "@fontsource-variable/jetbrains-mono";
+import "@fontsource-variable/geist";
+import "@fontsource-variable/geist-mono";
 import "../styles/global.css";
 import Icon from "../components/Icon.astro";
-import TimeMachine from "../components/TimeMachine.astro";
-import TimeJump from "../components/TimeJump.astro";
+import DeLorean from "../components/DeLorean.astro";
 import { profile } from "../data/profile";
 interface Props {
   title?: string;
   description?: string;
   noindex?: boolean;
-  /** Dark page. Reserved for Olympus. */
-  night?: boolean;
-  header?: string;
+  /** Share picture in public/og/, without the extension. */
+  card?: string;
+  cardAlt?: string;
+  /** What the page is about, for search engines (schema.org). */
+  schema?: Record<string, unknown>[];
 }
 const {
   title = "Harish Thangadurai — Site Reliability Engineer",
   description = "Site Reliability Engineer at NielsenIQ. Azure, Kubernetes, GitOps, observability, and lessons from a hands-on homelab.",
   noindex = false,
-  night = false,
-  header,
+  card,
+  cardAlt = "Harish Thangadurai, Site Reliability Engineer. I make systems make sense.",
+  schema = [],
 } = Astro.props;
 const canonical = new URL(Astro.url.pathname, Astro.site);
 const onHome = Astro.url.pathname === "/";
-// Social share card, rendered by `npm run asset:og`.
-const ogImage = new URL("/og.png", Astro.site);
-const ogImageAlt =
-  "Harish Thangadurai, Site Reliability Engineer: I make systems make sense.";
+// Pictures for link previews, rendered by `npm run asset:og`.
+const ogImage = new URL(card ? `/og/${card}.png` : "/og.png", Astro.site);
+const structured = JSON.stringify({
+  "@context": "https://schema.org",
+  "@graph": schema,
+}).replaceAll("<", "\\u003c");
 const nav = [
-  ["Projects", "/#work"],
-  ["Blogs", "/#writing"],
   ["About", "/#about"],
+  ["Projects", "/#work"],
   ["Experience", "/#journey"],
+  ["Skills", "/#skills"],
+  ["Writing", "/#writing"],
   ["Contact", "/#contact"],
 ];
 ---
@@ -50,12 +54,13 @@ const nav = [
     />
     <title>{title}</title><meta name="description" content={description} /><meta
       name="theme-color"
-      content={night ? "#141833" : "#cdbcf7"}
+      content="#f3f4f4"
     />
+    <meta name="author" content="Harish Thangadurai" />
     <link rel="icon" href="/favicon.svg" type="image/svg+xml" /><link
-      rel="canonical"
-      href={canonical}
-    />
+      rel="apple-touch-icon"
+      href="/apple-touch-icon.png"
+    /><link rel="canonical" href={canonical} />
     <meta property="og:type" content="website" /><meta
       property="og:title"
       content={title}
@@ -68,13 +73,42 @@ const nav = [
     <meta property="og:image:type" content="image/png" />
     <meta property="og:image:width" content="1200" />
     <meta property="og:image:height" content="630" />
-    <meta property="og:image:alt" content={ogImageAlt} />
+    <meta property="og:image:alt" content={cardAlt} />
     <meta name="twitter:card" content="summary_large_image" /><meta
       name="twitter:title"
       content={title}
     /><meta name="twitter:description" content={description} />
     <meta name="twitter:image" content={ogImage} />
-    <meta name="twitter:image:alt" content={ogImageAlt} />
+    <meta name="twitter:image:alt" content={cardAlt} />
+    {
+      schema.length > 0 && (
+        <script is:inline type="application/ld+json" set:html={structured} />
+      )
+    }
+    <script is:inline>
+      // Before the first paint, so night never starts with a white flash.
+      try {
+        if (localStorage.getItem("theme") === "night") {
+          document.documentElement.dataset.theme = "night";
+          document.querySelector('meta[name="theme-color"]').content =
+            "#0e0f11";
+        }
+      } catch {}
+      // Heavy work waits until the page has finished sliding in. Browsers
+      // without page transitions get a simple entrance instead.
+      window.pageArrived = new Promise(function (done) {
+        if (!("onpagereveal" in window)) {
+          document.documentElement.classList.add("enters");
+          return done();
+        }
+        setTimeout(done, 1500);
+        addEventListener("pagereveal", function (event) {
+          var slide = event.viewTransition;
+          if (slide) slide.finished.then(done, done);
+          else done();
+        });
+      });
+    </script>
     {noindex && <meta name="robots" content="noindex" />}
     <script
       is:inline
@@ -83,17 +117,25 @@ const nav = [
       data-website-id="674d53a6-4ee7-4806-add2-b53dd17d2f6c"
       data-domains="harish2k01.xyz"></script>
   </head>
-  <body class:list={{ night }}>
+  <body>
     <a class="skip-link" href="#main">Skip to content</a>
-    <header class="site-header" style={header && `--header: ${header}`}>
+    <header class="site-header">
       <div class="container header-inner">
-        <a href="/" class="brand" aria-label="Harish, home">harish</a>
+        <a href="/" class="brand"
+          ><span class="brand-mark" aria-hidden="true">h<i>:</i></span>Harish
+          Thangadurai</a
+        >
         <nav aria-label="Main navigation" id="navigation" class="navigation">
           <a
-            href="/olympus/"
-            aria-current={Astro.url.pathname === "/olympus/"
+            href="/rack/"
+            aria-current={Astro.url.pathname === "/rack/" ? "page" : undefined}
+            >Rack</a
+          >
+          <a
+            href="/deploy/"
+            aria-current={Astro.url.pathname === "/deploy/"
               ? "page"
-              : undefined}>Olympus</a
+              : undefined}>GitOps</a
           >
           {
             nav.map(([label, href]) => (
@@ -106,37 +148,75 @@ const nav = [
             ))
           }
         </nav>
-        <button
-          class="menu-button"
-          type="button"
-          aria-label="Open navigation"
-          aria-expanded="false"
-          aria-controls="navigation"><Icon name="menu" /></button
-        >
+        <div class="header-tools">
+          <button
+            class="night-button"
+            type="button"
+            aria-label="Night mode"
+            aria-pressed="false"
+            ><Icon name="moon" class="moon" /><Icon
+              name="sun"
+              class="sun"
+            /></button
+          >
+          <button
+            class="menu-button"
+            type="button"
+            aria-label="Open navigation"
+            aria-expanded="false"
+            aria-controls="navigation"><Icon name="menu" /></button
+          >
+        </div>
       </div>
     </header>
     <main id="main"><slot /></main>
-    <footer class="container site-footer">
-      <a href="/" class="brand">harish</a>
-      <div>
-        <a
-          target="_blank"
-          rel="noopener noreferrer"
-          href={profile.github}
-          aria-label="Harish on GitHub"><Icon name="github" size={21} /></a
-        ><a
-          target="_blank"
-          rel="noopener noreferrer"
-          href={profile.linkedin}
-          aria-label="Harish on LinkedIn"><Icon name="linkedin" size={21} /></a
-        ><a href={`mailto:${profile.email}`} aria-label="Email Harish"
-          ><Icon name="mail" size={21} /></a
-        ><a href="#main" aria-label="Back to top">↑</a>
+    <footer class="site-footer">
+      <div class="container">
+        <a href="/" class="brand"
+          ><span class="brand-mark" aria-hidden="true">h<i>:</i></span>Harish
+          Thangadurai</a
+        >
+        <div class="links">
+          <a
+            target="_blank"
+            rel="noopener noreferrer"
+            href={profile.github}
+            aria-label="Harish on GitHub"><Icon name="github" size={21} /></a
+          ><a
+            target="_blank"
+            rel="noopener noreferrer"
+            href={profile.linkedin}
+            aria-label="Harish on LinkedIn"
+            ><Icon name="linkedin" size={21} /></a
+          ><a href={`mailto:${profile.email}`} aria-label="Email Harish"
+            ><Icon name="mail" size={21} /></a
+          ><a href="#main" aria-label="Back to top">↑</a>
+        </div>
       </div>
     </footer>
-    {onHome && <TimeMachine />}
-    <TimeJump />
+    <DeLorean />
     <script>
+      const night = document.querySelector<HTMLButtonElement>(".night-button")!;
+      const html = document.documentElement;
+      night.setAttribute(
+        "aria-pressed",
+        String(html.dataset.theme === "night"),
+      );
+      night.addEventListener("click", () => {
+        const on = html.dataset.theme !== "night";
+        if (on) html.dataset.theme = "night";
+        else delete html.dataset.theme;
+        night.setAttribute("aria-pressed", String(on));
+        document.querySelector<HTMLMetaElement>(
+          'meta[name="theme-color"]',
+        )!.content = on ? "#0e0f11" : "#f3f4f4";
+        try {
+          localStorage.setItem("theme", on ? "night" : "day");
+        } catch {
+          // Private windows may refuse; the choice then lasts for this page.
+        }
+        dispatchEvent(new Event("themechange"));
+      });
       const toggle = document.querySelector<HTMLButtonElement>(".menu-button");
       const nav = document.querySelector<HTMLElement>("#navigation");
       function closeMenu() {
@@ -165,7 +245,7 @@ const nav = [
           toggle.focus();
         }
       });
-      matchMedia("(min-width: 901px)").addEventListener("change", closeMenu);
+      matchMedia("(min-width: 1061px)").addEventListener("change", closeMenu);
       document
         .querySelectorAll<HTMLButtonElement>("[data-copy-email]")
         .forEach((button) =>
@@ -203,12 +283,13 @@ const nav = [
       function refreshCurrent() {
         const last = sections[sections.length - 1];
         if (last && atPageEnd()) markCurrent(last.id);
-        else if (bandSection) markCurrent(bandSection);
+        else if (last) markCurrent(bandSection);
       }
       const observer = new IntersectionObserver(
         (entries) => {
           for (const entry of entries)
             if (entry.isIntersecting) bandSection = entry.target.id;
+            else if (bandSection === entry.target.id) bandSection = "";
           refreshCurrent();
         },
         { rootMargin: "-15% 0px -65% 0px" },
@@ -233,15 +314,20 @@ const nav = [
           animations.delete(element);
           return;
         }
+        const from = {
+          left: "translateX(-72px)",
+          right: "translateX(72px)",
+          grow: "scale(.9)",
+        }[element.dataset.rise ?? ""];
         const animation = element.animate(
           [
-            { opacity: 0, transform: "translateY(12px)" },
-            { opacity: 1, transform: "translateY(0)" },
+            { opacity: 0, transform: from ?? "translateY(56px)" },
+            { opacity: 1, transform: "none" },
           ],
           {
-            duration: 450,
+            duration: 950,
             delay,
-            easing: "cubic-bezier(.22,1,.36,1)",
+            easing: "cubic-bezier(.25,.7,.3,1)",
             fill: "backwards",
           },
         );
@@ -250,21 +336,21 @@ const nav = [
       }
       const reveals = new IntersectionObserver(
         (entries) => {
-          // Start as a block's top edge enters, so tall cards on phones are
-          // never left blank while the visitor is already reading them.
+          // Start once a block's top edge is well inside the window, where
+          // the visitor is looking, not while it is still at the very edge.
           let index = 0;
           for (const entry of entries) {
             if (!entry.isIntersecting) continue;
             show(
               entry.target as HTMLElement,
               true,
-              Math.min(index++ * 60, 120),
+              Math.min(index++ * 120, 480),
             );
           }
         },
         {
           threshold: 0,
-          rootMargin: "-80px 0px -32px 0px",
+          rootMargin: "-80px 0px -20% 0px",
         },
       );
       if (!motion.matches && typeof Element.prototype.animate === "function")
@@ -275,6 +361,16 @@ const nav = [
             element.dataset.reveal = "pending";
             reveals.observe(element);
           });
+      // The end of the page cannot scroll any higher, so all of it shows.
+      function showEnd() {
+        if (!pending.size || !atPageEnd()) return;
+        let index = 0;
+        for (const element of [...pending])
+          if (element.getBoundingClientRect().top < innerHeight)
+            show(element, true, index++ * 120);
+      }
+      addEventListener("scroll", showEnd, { passive: true });
+      addEventListener("load", showEnd);
       // Keyboard navigation must never land on transparent content.
       document.addEventListener("focusin", (event) => {
         const target = event.target;

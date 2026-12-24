@@ -4,6 +4,8 @@ export default defineConfig({
   site: process.env.SITE_URL || "https://harish2k01.xyz",
   output: "static",
   trailingSlash: "always",
+  // Pages load as soon as a link is pointed at, so they open at once.
+  prefetch: { prefetchAll: true },
   devToolbar: { enabled: false },
   vite: {
     // three.js is one deliberate chunk, loaded only by the Olympus page.

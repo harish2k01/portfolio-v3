@@ -6,21 +6,28 @@ For local builds and Docker commands, see [README.md](README.md). Release and im
 
 ## Production architecture
 
-| Component            | Repository or configuration                       | Purpose                                               |
-| -------------------- | ------------------------------------------------- | ----------------------------------------------------- |
-| Current website      | `harish2k01/portfolio-next`                       | Serves `harish2k01.xyz`                               |
-| Previous website     | `harish2k01/Portfolio`                            | Serves `v1.harish2k01.xyz` independently              |
-| Helm chart           | `harish2k01/helm-charts`, `charts/portfolio-next` | Packages the Kubernetes application                   |
-| GitOps configuration | `harish2k01/homelab-ops`                          | Stores the Argo CD application and environment values |
-| CI runner            | `portfolio-next-runner` ARC scale set             | Runs validation, publishing, and deployment updates   |
+| Component            | Repository or configuration                          | Purpose                                                 |
+| -------------------- | ---------------------------------------------------- | ------------------------------------------------------- |
+| This website         | `harish2k01/portfolio-v3`                            | Serves `portfolio.k8s.harish2k01.xyz`, internal only    |
+| Public website       | `harish2k01/portfolio-next`                          | Serves `harish2k01.xyz` until this one is launched      |
+| First website        | `harish2k01/Portfolio`                               | Serves `v1.harish2k01.xyz` independently                |
+| Helm chart           | `harish2k01/homelab-ops`, `charts/portfolio-v3`      | Packages the Kubernetes application                     |
+| GitOps configuration | `harish2k01/homelab-ops`, `argocd-apps/portfolio-v3` | Stores the Argo CD application                          |
+| CI runner            | `portfolio-v3-runner` ARC scale set                  | Fetches the blog feed and scans the code in the cluster |
 
-The current website runs as service `portfolio-next` in namespace `portfolio`. NGINX listens on container port 8080; the service exposes port 80. The previous website uses the separate `portfolio-prod` service.
+The website runs as service `portfolio-v3` in namespace `portfolio`. NGINX listens on container port 8080; the service exposes port 80.
+
+## Going public
+
+1. Make the repository and its GHCR package public, then add the branch rules listed in [RELEASING.md](RELEASING.md#repository-configuration).
+2. In `homelab-ops`, remove `imagePullSecrets` and the sealed `ghcr-pull` Secret, move `portfolio-next` to `v2.harish2k01.xyz`, and add an `external` route for `harish2k01.xyz` to `charts/portfolio-v3`.
+3. Merge a pull request labeled `major` to release `v1.0.0`.
 
 ## Workflow configuration
 
 The checked-in workflows target this portfolio's infrastructure. Running them in another repository requires configuring the runner labels, image repository, RSS source, and GitOps destination for that environment.
 
-All jobs select the dedicated `portfolio-next-runner` ARC scale set, including the reusable GitOps updater. The runner uses ephemeral Docker-in-Docker containers and does not mount a Kubernetes service-account token. The ARC GitHub App installation must include this repository.
+Validation, releases, image builds and the GitOps updater run on GitHub-hosted runners. Only the two jobs that need the cluster, the blog feed and the SonarQube scan, use the `portfolio-v3-runner` ARC scale set. It has no Docker daemon and no Kubernetes service-account token. The ARC GitHub App installation must include this repository.
 
 Publishing to GHCR uses the workflow's `GITHUB_TOKEN`. The GitOps updater uses these repository secrets:
 
@@ -28,10 +35,11 @@ Publishing to GHCR uses the workflow's `GITHUB_TOKEN`. The GitOps updater uses t
 | -------------------- | ---------------------------------------- |
 | `GH_APP_ID`          | GitHub App ID for the deployment updater |
 | `GH_APP_PRIVATE_KEY` | Private key for that App                 |
+| `SONAR_TOKEN`        | Token for the in-cluster SonarQube       |
 
 The deployment App needs Contents write access to `homelab-ops`. Because the updater commits directly to the deployment branch, applicable branch protections must permit that App's updates. Credentials belong in GitHub secrets or Kubernetes Secrets, not in source files.
 
-PR validation runs only for branches in this repository. External fork jobs are skipped because the runner has access to private infrastructure. Maintainers can import reviewed contributions into a repository branch for validation. Require GitHub Actions approval for all external contributors and review workflow changes before approving execution; the job condition alone is not a security boundary.
+PR validation runs on GitHub-hosted runners with read-only permissions, so pull requests never reach the cluster. Require GitHub Actions approval for all external contributors and review workflow changes before approving execution; the job condition alone is not a security boundary.
 
 ## Container builds
 
@@ -49,8 +57,8 @@ The release job normalizes and validates the feed, then uploads a short-lived sn
 
 1. A labeled PR merge creates the next semantic Git release.
 2. The publisher builds the released code with the validated article snapshot, or reuses the matching image.
-3. After verifying the digest, only the latest stable release calls `homelab-ops/.github/workflows/update-version.yaml` with `app_name: portfolio-next`, `image_tag`, and `image_digest`.
-4. The updater changes `charts/portfolio-next/values.yaml`. Argo CD applies the new Deployment using `repository@sha256:...`.
+3. After verifying the digest, only the latest stable release calls `homelab-ops/.github/workflows/update-version.yaml` with `app_name: portfolio-v3`, `image_tag`, and `image_digest`.
+4. The updater changes `charts/portfolio-v3/values.yaml`. Argo CD applies the new Deployment using `repository@sha256:...`.
 
 A changed article snapshot changes the pod image digest even when the version tag stays the same. Unchanged images and values produce no build, registry write, Git commit, or rollout. The updater can retry an interrupted deployment update without rebuilding. Older releases may recover missing images but cannot replace the live deployment.
 
@@ -58,7 +66,7 @@ Rollback restores a known-good digest in the values file. The Helm chart version
 
 ## Routing and health
 
-DNS, Cloudflare Tunnel configuration, and TLS termination are managed outside this repository. The two public hostnames route to their respective Kubernetes services. A gateway or reverse proxy must preserve the request hostname and serve a certificate covering it.
+DNS, Cloudflare Tunnel configuration, and TLS termination are managed outside this repository. A gateway or reverse proxy must preserve the request hostname and serve a certificate covering it.
 
 The container provides `/healthz` for probes, revalidates HTML, gives content-hashed assets immutable caching, and returns HTTP 404 for unknown routes. Production verification includes the public hostname, project routes, health endpoint, and a running image digest matching the release's `image.json` asset.
 
@@ -66,4 +74,4 @@ GHCR package visibility is configured separately from repository visibility. Kub
 
 ## Live rack feed
 
-The site's NGINX proxies `/api/rack.json` to the `olympus-rack` service in the `olympus` namespace. The default address is built into the image; override it with the `RACK_UPSTREAM` environment variable. The start-up script writes the generated configuration to `/tmp`, so the container keeps its read-only root filesystem and needs only the existing `/tmp` volume. If the service is unavailable the site still starts, and the Olympus page shows the last known hardware.
+The site's NGINX proxies `/api/rack.json` to the `olympus-rack` service in the `olympus` namespace. The default address is built into the image; override it with the `RACK_UPSTREAM` environment variable. The start-up script writes the generated configuration to `/tmp`, so the container keeps its read-only root filesystem and needs only the existing `/tmp` volume. If the service is unavailable the site still starts, and the rack page shows the last known hardware.

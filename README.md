@@ -1,8 +1,8 @@
 # Harish · Portfolio
 
-A personal portfolio for Harish Thangadurai, Site Reliability Engineer at NielsenIQ. Version three. Built with Astro, TypeScript and custom CSS: static pages, local fonts, very little JavaScript, and one live 3D page about the homelab.
+A personal portfolio for Harish Thangadurai, Site Reliability Engineer at NielsenIQ. Version three. Built with Astro, TypeScript and custom CSS: static pages, local fonts, and three.js for a live 3D model of the homelab.
 
-[Visit the portfolio](https://harish2k01.xyz) · [First version](https://v1.harish2k01.xyz)
+[First version](https://v1.harish2k01.xyz) · [Second version](https://github.com/harish2k01/portfolio-next)
 
 ## Run locally
 
@@ -22,11 +22,12 @@ npm run preview   # preview the production build
 
 ## What's included
 
-- **Home**: hero, a peek at Olympus with a live node count, four featured projects, the latest three blog articles, about and skills, a career road driven by scrolling, the time machine, and contact.
-- **Olympus** (`/olympus/`): the homelab as a 3D rack drawn from live data. Every machine can be selected. A pretend copy of this website shows what a commit, a broken commit and a pulled plug do; those controls never touch the real cluster.
-- **Time machine**: pick a year and reach 88 mph with the throttle, the button, or by typing `88`. It leads to earlier versions of this site or a 1985 look. Destinations are in `src/data/destinations.ts`.
-- **Projects**: four project stories and an archive.
-- Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, metadata, sitemap, robots.txt and a real 404 page.
+- **Home**: name and intro beside the 3D rack, about, four projects with diagrams, a two-sided experience line, skills, the latest three blog articles, and contact.
+- **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch. Below it: a short animation of an update, what the homelab is for, and a link to the Olympus Handbook (`docs.harish2k01.in`).
+- **GitOps** (`/deploy/`): how the cluster is updated, as a simulation. A release, a broken one, more copies, a change by hand, a deleted pod or a pulled plug travels from Git through Argo CD to the machines. It runs in the browser and never touches the real cluster. A link such as `/deploy/#broken` starts an action.
+- **DeLorean**: turns in the corner of every page and drives to an older version of this site. The drive is a short film, fetched only when the menu opens. Destinations are in `src/data/versions.ts`.
+- **Projects**: four project stories with diagrams, and an archive.
+- Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, a link preview picture for every page (`npm run asset:og` after a build), structured data, sitemap, robots.txt and a real 404 page.
 
 Fonts are bundled. The only external script is a deferred Umami tracker from `umami.harish2k01.xyz`, limited to `harish2k01.xyz` so previews are not counted.
 
@@ -46,16 +47,16 @@ kubectl -n olympus port-forward svc/olympus-rack 8081:8081
 
 | Change in the homelab           | What the page does                                                    |
 | ------------------------------- | --------------------------------------------------------------------- |
-| New worker node                 | Appears with its own character and cable; shelves are added as needed |
-| New node running on Proxmox     | Drawn inside its host when the guest's name contains the node's name  |
-| Node not ready                  | Goes grey and is marked as down                                       |
+| New worker node                 | Takes a free slot in the rack as a mini PC; there is room for four    |
+| New node running on Proxmox     | Listed inside its host when the guest's name contains the node's name |
+| Node not ready                  | Its lights go out and it is marked down                               |
 | Node removed                    | Disappears                                                            |
 | Feed older than five minutes    | Labelled with its age                                                 |
 | Feed unreachable                | Shows the last known hardware without readings                        |
 | Other Proxmox guest             | Hidden unless listed in `RACK_GUESTS` on Iris                         |
 | New machine outside the cluster | Needs a metrics exporter and scrape job first, like the Raspberry Pi  |
 
-Preview these in development with `/olympus/?scenario=` and `newnode`, `newvm`, `many`, `down`, `removed`, `stale` or `offline`.
+Preview these in development with `/rack/?scenario=` and `newnode`, `newvm`, `many`, `down`, `removed`, `stale` or `offline`.
 
 Set a node's hardware model with an annotation:
 
@@ -63,26 +64,37 @@ Set a node's hardware model with an annotation:
 kubectl annotate node <name> rack.harish2k01.xyz/model="Mini PC"
 ```
 
-The switch is drawn from `src/data/machines.ts`; it does not report live data. Personal notes and characters are in the same file, and unknown machines get a default character.
+The switch and the phone do not report live data. Personal notes for every machine are in `src/data/machines.ts`, and unknown machines get a default note.
+
+## How the 3D works
+
+Everything is modelled in code, without downloaded models.
+
+- **Rack** (`src/scripts/rack/`): while it moves, each frame is drawn once. When it is still, `develop.ts` averages a few hundred frames lit from different directions, which gives soft shadows and dark corners close to an offline render. The shadow on the floor is averaged separately, from above, so it looks the same moving and still.
+- **Machines** (`models/`): each machine is built by a Blender script and saved to `src/assets/models/`. After changing one, run `BLENDER=<path to blender> node models/build.mjs [name]`. Blender is not needed to build the site.
+- **DeLorean film** (`models/fire.py`, `flames.py`, `film.py`): simulates the fire, films it, then renders the drive. `encode.py` joins the frames. The finished films are in `src/assets/film/`.
+- **DeLorean** (`src/scripts/car/`): never stands still, so its shading is worked out ahead of time and stored in `shade.bin`. After changing the model, run `bake.ts` as described at the top of that file, or the shading will not line up.
+- While the 3D version loads, a line drawing (`src/lib/outline.ts`) is shown from the same viewpoint; then the machines arrive one by one. If the camera or the cabinet changes, change the drawing too.
+- Without WebGL, or when a phone takes the graphics memory back, the pictures in `src/assets/rack*.webp` are shown and every control still works. With reduced motion, nothing moves by itself.
 
 ## Edit the content
 
-| File                            | Purpose                                                      |
-| ------------------------------- | ------------------------------------------------------------ |
-| `src/data/profile.ts`           | Identity, social links, career milestones, education, skills |
-| `src/data/projects.ts`          | Featured project stories and archive                         |
-| `src/data/machines.ts`          | Notes and characters for machines, and the switch            |
-| `src/data/destinations.ts`      | Time machine years and links                                 |
-| `src/data/blog.json`            | Article snapshot, generated from RSS                         |
-| `src/data/activity.json`        | Repository snapshot, generated from GitHub                   |
-| `src/pages/index.astro`         | Homepage structure and content                               |
-| `src/scripts/olympus/`          | The 3D scene and characters                                  |
-| `src/lib/rack.ts`, `cluster.ts` | Live feed handling, and the pretend rollout                  |
-| `src/styles/global.css`         | Theme and shared styles                                      |
+| File                           | Purpose                                                      |
+| ------------------------------ | ------------------------------------------------------------ |
+| `src/data/profile.ts`          | Identity, social links, career milestones, education, skills |
+| `src/data/projects.ts`         | Featured project stories and archive                         |
+| `src/data/machines.ts`         | Notes for machines, the switch and the phone                 |
+| `src/data/versions.ts`         | Where the DeLorean goes                                      |
+| `src/data/blog.json`           | Article snapshot, generated from RSS                         |
+| `src/data/activity.json`       | Repository snapshot, generated from GitHub                   |
+| `src/pages/index.astro`        | Homepage structure and content                               |
+| `src/scripts/rack/`, `car/`    | The 3D rack and the DeLorean                                 |
+| `src/lib/rack.ts`, `gitops.ts` | Live feed handling, and the GitOps simulation                |
+| `src/styles/global.css`        | Theme and shared styles                                      |
 
 Update career milestones, project descriptions, and social links in the data files above. Layout and styling are separate from the content.
 
-`npm run build` fetches the latest three Tech Bytes articles from RSS. Local builds fall back to the committed snapshot if the feed is unavailable. `npm run blog:refresh` is strict and fails without modifying the snapshot when RSS is invalid or unavailable. CI uses `BLOG_MODE=snapshot` for deterministic validation. The publisher fetches strictly before building, then freezes that snapshot for Docker.
+`npm run build` fetches the latest three Tech Bytes articles from RSS, with a small copy of each cover in `src/data/covers/`. Local builds fall back to the committed snapshot if the feed is unavailable. `npm run blog:refresh` is strict and fails without modifying the snapshot when RSS is invalid or unavailable. CI uses `BLOG_MODE=snapshot` for deterministic validation. The publisher fetches strictly before building, then freezes that snapshot for Docker.
 
 The build also reads each public repository's last change from GitHub, with the same fallback. A public repository with the `portfolio` topic and a description is added to the project archive automatically.
 
@@ -118,32 +130,32 @@ Build/run without Compose:
 
 ```sh
 npm run blog:refresh
-docker build --build-arg SITE_URL=https://harish2k01.xyz -t portfolio-next:local .
-docker run -d --name portfolio-next -p 8080:8080 portfolio-next:local
+docker build --build-arg SITE_URL=https://harish2k01.xyz -t portfolio-v3:local .
+docker run -d --name portfolio-v3 -p 8080:8080 portfolio-v3:local
 ```
 
 The runtime uses unprivileged NGINX on port 8080. `/healthz` is available for health probes. HTML revalidates, content-hashed assets have immutable caching, and unknown routes retain HTTP 404. Terminate TLS at your existing ingress or reverse proxy.
 
 ## GitHub Actions and Kubernetes
 
-PRs carry exactly one of `major`, `minor`, or `patch`. After merging to `main`, the workflow creates the next Git tag and GitHub release, then publishes a multi-platform image to `ghcr.io/harish2k01/portfolio-next`.
+PRs carry exactly one of `major`, `minor`, or `patch`. After merging to `main`, the workflow creates the next Git tag and GitHub release, then publishes a multi-platform image to `ghcr.io/harish2k01/portfolio-v3`.
 
 A daily workflow scheduled for midnight UTC (05:30 IST) checks the latest three articles against the latest stable release's published image. GitHub may delay the actual start. If content is unchanged and publication is complete, it skips rebuilding and registry writes. Changed content builds from the same release commit—or reuses an existing matching image—and updates the version alias without creating a Git tag or release for the article update. Feed failures preserve the existing image. The workflow also retries incomplete publications and processes pending code releases.
 
 See [RELEASING.md](RELEASING.md) for image tags, content refreshes, retry behavior, and rollback.
 
-The reusable `portfolio-next` Helm chart lives in [helm-charts](https://github.com/harish2k01/helm-charts/tree/main/charts/portfolio-next). Argo CD configuration and environment values live in [homelab-ops](https://github.com/harish2k01/homelab-ops). Publishing the latest release updates the deployment's image tag and digest through the existing reusable version-update workflow. Changed digests roll out new pods; unchanged images and values produce no rollout.
+The Helm chart, its values and the Argo CD application live in [homelab-ops](https://github.com/harish2k01/homelab-ops/tree/main/charts/portfolio-v3). Publishing the latest release updates the deployment's image tag and digest through the existing reusable version-update workflow. Changed digests roll out new pods; unchanged images and values produce no rollout.
 
-The repository's workflows use a dedicated ARC runner and fetch RSS directly from the in-cluster Ghost service. These workflows are configured for this portfolio's infrastructure; a fork needs its own runner, feed access, registry, and deployment configuration. Local Astro and Docker builds can run independently. See [DEPLOYMENT.md](DEPLOYMENT.md) for the hosting architecture and workflow configuration.
+Most jobs run on GitHub-hosted runners; a small runner in the cluster fetches RSS directly from the Ghost service there. These workflows are configured for this portfolio's infrastructure; a fork needs its own runner, feed access, registry, and deployment configuration. Local Astro and Docker builds can run independently. See [DEPLOYMENT.md](DEPLOYMENT.md) for the hosting architecture and workflow configuration.
 
 ## Verification
 
-`npm run validate` checks types, builds all eight HTML pages, checks local route/anchor/asset integrity, verifies essential retained content and sitemap routes, keeps the 3D engine and internal addresses off the other pages, and exercises RSS/release/image decision logic.
+`npm run validate` checks types, builds all nine HTML pages, checks local route/anchor/asset integrity, verifies essential retained content and sitemap routes, keeps the 3D engine and internal addresses off the other pages, and exercises RSS/release/image decision logic.
 
 CI additionally builds and runs the actual production container. Browser review should cover desktop and narrow mobile widths, the menu, keyboard tab navigation, the rack, the time machine, copy feedback, and project pages.
 
 ## Rights
 
-No open-source license has been assigned. The portrait and personal writing remain the owner's content. Bundled font packages retain their own license notices in their package distributions. Model credits and licensing for the DeLorean are documented in [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md).
+No open-source license has been assigned. The portrait and personal writing remain the owner's content. Bundled font packages retain their own license notices in their package distributions. Third-party notes are in [THIRD_PARTY_ASSETS.md](THIRD_PARTY_ASSETS.md).
 
 The npm manifest has `private: true` to prevent accidental npm publication; it does not control GitHub repository visibility.

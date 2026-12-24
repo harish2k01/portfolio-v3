@@ -3,7 +3,8 @@ import { projects } from "../data/projects";
 export const GET: APIRoute = ({ site }) => {
   const routes = [
     "/",
-    "/olympus/",
+    "/rack/",
+    "/deploy/",
     "/projects/",
     ...projects.map((project) => `/projects/${project.slug}/`),
   ];

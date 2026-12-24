@@ -1,0 +1,480 @@
+---
+import { Image } from "astro:assets";
+import { versions } from "../data/versions";
+import wide from "../assets/film/wide.mp4";
+import tall from "../assets/film/tall.mp4";
+---
+
+<div class="corner" data-corner>
+  <div class="where" id="where" hidden>
+    <p>Where to?</p>
+    {
+      versions.map((v) => (
+        <a href={v.href} data-year={v.year}>
+          <Image
+            src={v.picture}
+            alt={`The ${v.id} homepage`}
+            width={640}
+            height={400}
+          />
+          <b>{v.id}</b> <span>{v.text}</span> <i>{v.year}</i>
+        </a>
+      ))
+    }
+  </div>
+  <button
+    type="button"
+    aria-expanded="false"
+    aria-controls="where"
+    aria-label="Take the DeLorean to an older version of this site"
+  >
+    <canvas aria-hidden="true"></canvas>
+    <span>Older versions</span>
+  </button>
+</div>
+<div
+  class="trip"
+  role="dialog"
+  aria-modal="true"
+  aria-label="Travelling to an older version of this site"
+  data-wide={wide}
+  data-tall={tall}
+  hidden
+>
+  <video muted playsinline preload="none" aria-hidden="true"></video>
+  <p class="speed" aria-hidden="true"><b>0</b> mph</p>
+  <p class="visually-hidden" role="status"></p>
+  <button type="button">Stay here</button>
+</div>
+
+<script>
+  import { again } from "../scripts/again";
+  const corner = document.querySelector<HTMLElement>("[data-corner]")!;
+  const button = corner.querySelector("button")!;
+  const canvas = corner.querySelector("canvas")!;
+  const menu = corner.querySelector<HTMLElement>(".where")!;
+  const trip = document.querySelector<HTMLElement>(".trip")!;
+  const reduced = matchMedia("(prefers-reduced-motion: reduce)");
+  let car: Awaited<
+    ReturnType<typeof import("../scripts/car/corner").cornerCar>
+  > | null = null;
+  const film = trip.querySelector("video")!;
+  const speed = trip.querySelector("b")!;
+  /** When the car leaves, in seconds into the film. */
+  const GONE = 3.7;
+  let stop: (() => void) | null = null;
+
+  // The page comes first: the car is fetched once the browser is idle.
+  // Where there is a rack, that comes together first, undisturbed.
+  const load = async () => {
+    try {
+      const rack = document.querySelector<HTMLElement>("[data-rack]");
+      for (let i = 0; rack && i < 40 && !("built" in rack.dataset); i++)
+        await new Promise((done) => setTimeout(done, 250));
+      const { cornerCar } = await again(() => import("../scripts/car/corner"));
+      await document.fonts.load('700 40px "Geist Variable"');
+      car = await cornerCar(canvas, reduced.matches);
+      corner.dataset.ready = "";
+      car.run(!document.hidden);
+      const night = () =>
+        car!.night(document.documentElement.dataset.theme === "night");
+      night();
+      addEventListener("themechange", night);
+      if (reduced.matches) return;
+      document.addEventListener("visibilitychange", () =>
+        car?.run(!document.hidden && !stop),
+      );
+    } catch {
+      corner.dataset.ready = "flat"; // No WebGL: the label still opens the menu.
+    }
+  };
+  const idle = () =>
+    "requestIdleCallback" in window
+      ? requestIdleCallback(() => void load(), { timeout: 2500 })
+      : setTimeout(() => void load(), 600);
+  if (document.readyState === "complete") idle();
+  else addEventListener("load", idle);
+
+  let opened = false;
+  function toggle(open: boolean) {
+    if (open === opened) return;
+    opened = open;
+    if (reduced.matches) menu.hidden = !open;
+    else pop(open);
+    if (open) corner.removeAttribute("data-aside");
+    button.setAttribute("aria-expanded", String(open));
+    car?.hurry(open);
+    if (open && !reduced.matches) fetchFilm();
+  }
+  /** The menu grows out of the car, and shrinks back into it. */
+  function pop(open: boolean) {
+    menu.getAnimations().forEach((animation) => animation.cancel());
+    if (!open)
+      return void menu
+        .animate(
+          { opacity: 0, transform: "translateY(10px) scale(.92)" },
+          { duration: 170, easing: "ease-in" },
+        )
+        .finished.then(
+          () => (menu.hidden = !opened),
+          () => {}, // Opened again before it was gone.
+        );
+    menu.hidden = false;
+    menu.animate(
+      [
+        { opacity: 0, transform: "translateY(26px) scale(.7)" },
+        { opacity: 1, transform: "none" },
+      ],
+      { duration: 420, easing: "cubic-bezier(.2,1.35,.35,1)" },
+    );
+    [...menu.children].forEach((row, i) =>
+      row.animate(
+        [
+          { opacity: 0, transform: "translateY(12px)" },
+          { opacity: 1, transform: "none" },
+        ],
+        {
+          duration: 360,
+          delay: 90 + i * 55,
+          easing: "cubic-bezier(.2,.8,.2,1)",
+          fill: "backwards",
+        },
+      ),
+    );
+    canvas.animate(
+      [
+        { transform: "none" },
+        { transform: "scale(.93, .9)" },
+        { transform: "translateY(-7px) scale(1.03)" },
+        { transform: "none" },
+      ],
+      { duration: 460, easing: "ease-out" },
+    );
+  }
+  button.addEventListener("click", () => toggle(!opened));
+  button.addEventListener("pointerenter", () => car?.hurry(true));
+  button.addEventListener("pointerleave", () => !opened && car?.hurry(false));
+  document.addEventListener("click", (event) => {
+    if (opened && !corner.contains(event.target as Node)) toggle(false);
+  });
+  // On a phone it pulls over while the visitor scrolls down, and comes back
+  // when they scroll up or reach the end, so it never sits on what they read.
+  let lastY = scrollY;
+  const small = matchMedia("(max-width: 760px)");
+  const park = () => {
+    const end = innerHeight + scrollY > document.body.scrollHeight - 60;
+    const down = scrollY > lastY + 4,
+      up = scrollY < lastY - 4;
+    if (!small.matches) return;
+    if (end || (up && !corner.dataset.shy))
+      corner.removeAttribute("data-aside");
+    else if (down && !opened) corner.dataset.aside = "";
+    if (up || down) lastY = scrollY;
+  };
+  // These pages have buttons or readings where the car would stand.
+  if (["/deploy/", "/rack/"].includes(location.pathname)) {
+    corner.dataset.shy = "1";
+    if (small.matches) corner.dataset.aside = "";
+  }
+  // On larger screens it steps aside only when it would cover the readings.
+  const readings = document.querySelector("[data-clear]");
+  if (readings) {
+    const makeRoom = () => {
+      if (small.matches) return;
+      const box = readings.getBoundingClientRect(),
+        spot = corner.getBoundingClientRect();
+      const covers =
+        box.right > innerWidth - spot.width - 8 &&
+        box.bottom > spot.top + 24 &&
+        box.top < spot.bottom;
+      corner.toggleAttribute("data-aside", covers && !opened);
+    };
+    new ResizeObserver(makeRoom).observe(readings);
+    addEventListener("resize", makeRoom);
+    addEventListener("scroll", makeRoom, { passive: true });
+  }
+  addEventListener("scroll", park, { passive: true });
+  addEventListener("keydown", (event) => {
+    if (event.key !== "Escape") return;
+    if (stop) back();
+    else if (opened) {
+      toggle(false);
+      button.focus();
+    }
+  });
+
+  /** The film is only fetched once somebody opens the menu. */
+  function fetchFilm() {
+    const src = matchMedia("(orientation: portrait)").matches
+      ? trip.dataset.tall!
+      : trip.dataset.wide!;
+    if (film.getAttribute("src") !== src) film.src = src;
+    film.preload = "auto";
+  }
+  function drive(arrive: () => void) {
+    let frame = 0;
+    // A film that cannot start must not keep anyone from the site they chose.
+    const late = setTimeout(arrive, 6000);
+    const tick = () => {
+      frame = requestAnimationFrame(tick);
+      if (film.currentTime > 0) clearTimeout(late);
+      const run = Math.min(1, film.currentTime / GONE);
+      speed.textContent = String(
+        Math.round(88 * (0.12 * run + 0.88 * run ** 1.7)),
+      );
+      trip.toggleAttribute("data-gone", film.currentTime > GONE);
+      trip.toggleAttribute(
+        "data-over",
+        film.duration > 0 && film.currentTime > film.duration - 0.5,
+      );
+    };
+    film.currentTime = 0;
+    film.onended = film.onerror = arrive;
+    film.play().catch(arrive);
+    tick();
+    return () => {
+      cancelAnimationFrame(frame);
+      clearTimeout(late);
+      film.onended = film.onerror = null;
+      film.pause();
+    };
+  }
+
+  const others = () =>
+    document.querySelectorAll<HTMLElement>("body > :not(.trip)");
+  function back() {
+    stop?.();
+    stop = null;
+    trip.hidden = true;
+    document.documentElement.style.overflow = "";
+    others().forEach((el) => (el.inert = false));
+    car?.run(!document.hidden);
+    button.focus({ preventScroll: true });
+  }
+  trip.querySelector("button")!.addEventListener("click", back);
+  // Coming back with the browser's Back button must not land on the road.
+  addEventListener("pageshow", (event) => event.persisted && stop && back());
+
+  menu.addEventListener("click", (event) => {
+    const link = (event.target as Element).closest("a");
+    const plain =
+      event.button === 0 && !event.ctrlKey && !event.metaKey && !event.shiftKey;
+    if (!link || !plain || reduced.matches) return;
+    event.preventDefault();
+    toggle(false);
+    fetchFilm();
+    trip.hidden = false;
+    trip.animate([{ opacity: 0 }, { opacity: 1 }], 380);
+    document.documentElement.style.overflow = "hidden";
+    others().forEach((el) => (el.inert = true));
+    trip.querySelector('[role="status"]')!.textContent =
+      `Destination: ${link.dataset.year}`;
+    trip.querySelector("button")!.focus();
+    car?.run(false);
+    stop = drive(() => {
+      stop?.();
+      location.assign(link.href);
+    });
+  });
+</script>
+
+<style>
+  .corner {
+    position: fixed;
+    z-index: 30;
+    right: max(14px, env(safe-area-inset-right));
+    bottom: max(10px, env(safe-area-inset-bottom));
+  }
+  .corner > button {
+    position: relative;
+    display: block;
+    width: 232px;
+    height: 136px;
+    padding: 0;
+    border: 0;
+    border-radius: 14px;
+    background: none;
+  }
+  .corner {
+    transition: translate 0.5s cubic-bezier(0.3, 0, 0.2, 1);
+  }
+  .corner[data-aside] {
+    translate: 68% 0;
+  }
+  @media (max-width: 760px) {
+    .corner > button {
+      width: 172px;
+      height: 101px;
+    }
+  }
+  .corner canvas {
+    /* The headlight beam fades out instead of stopping at the edge. */
+    mask:
+      linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000),
+      linear-gradient(#000 82%, #0000);
+    mask-composite: intersect;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    transition: opacity 0.5s;
+  }
+  .corner[data-ready=""] canvas {
+    opacity: 1;
+  }
+  .corner > button span {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    padding: 3px 11px;
+    border-radius: 99px;
+    background: var(--ink);
+    color: var(--on-ink);
+    font-size: 0.82rem;
+    font-weight: 500;
+    white-space: nowrap;
+    opacity: 0;
+    transform: translate(-50%, 4px);
+    transition: 0.18s;
+  }
+  .corner > button:is(:hover, :focus-visible, [aria-expanded="true"]) span,
+  .corner[data-ready="flat"] > button span {
+    opacity: 1;
+    transform: translate(-50%, 0);
+  }
+  .where {
+    position: absolute;
+    right: 0;
+    bottom: calc(100% + 6px);
+    width: 268px;
+    padding: 8px;
+    transform-origin: 62% 100%;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--raised);
+    box-shadow: 0 14px 40px rgb(20 24 30 / 0.16);
+  }
+  .where p {
+    padding: 6px 10px 8px;
+    font-weight: 600;
+  }
+  .where a {
+    position: relative;
+    display: flex;
+    gap: 10px;
+    align-items: center;
+    min-height: 46px;
+    padding: 0 10px;
+    border-radius: 7px;
+  }
+  .where a:is(:hover, :focus-visible) {
+    background: var(--paper);
+  }
+  /* Pointing at a version shows what that site looks like. */
+  .where :global(img) {
+    position: absolute;
+    right: calc(100% + 18px);
+    bottom: 0;
+    width: 340px;
+    max-width: none;
+    height: auto;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    box-shadow: 0 18px 50px rgb(10 12 16 / 0.28);
+    opacity: 0;
+    pointer-events: none;
+    transform: translateX(10px) scale(0.97);
+    transform-origin: right bottom;
+    transition:
+      opacity 0.18s,
+      transform 0.25s cubic-bezier(0.2, 0.7, 0.2, 1);
+  }
+  .where a:is(:hover, :focus-visible) :global(img) {
+    opacity: 1;
+    transform: none;
+  }
+  @media (hover: none), (max-width: 760px) {
+    /* Nothing to hover with, or no room beside the menu: show them in it. */
+    .where a {
+      flex-wrap: wrap;
+      padding: 8px 8px 6px;
+    }
+    .where :global(img) {
+      position: static;
+      width: 100%;
+      box-shadow: none;
+      opacity: 1;
+      transform: none;
+    }
+  }
+  .where a span {
+    flex: 1;
+    color: var(--soft);
+    font-size: 0.95rem;
+  }
+  .where i {
+    font-style: normal;
+    font-variant-numeric: tabular-nums;
+  }
+  .trip {
+    position: fixed;
+    z-index: 200;
+    inset: 0;
+    background: #070a12;
+    color: #fff;
+  }
+  .trip video {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+  /* Fades out before the next site loads. */
+  .trip::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: #000;
+    opacity: 0;
+    pointer-events: none;
+    transition: opacity 0.45s;
+  }
+  .trip[data-over]::after {
+    opacity: 1;
+  }
+  .speed {
+    position: absolute;
+    left: clamp(20px, 5vw, 64px);
+    bottom: clamp(24px, 6vh, 56px);
+    font-size: 1.2rem;
+    font-variant-numeric: tabular-nums;
+    text-shadow: 0 2px 18px #000a;
+    transition: opacity 0.5s;
+  }
+  .trip[data-gone] .speed {
+    opacity: 0;
+  }
+  .speed b {
+    font-size: clamp(4rem, 11vw, 8rem);
+    font-weight: 600;
+    line-height: 0.9;
+    letter-spacing: -0.05em;
+  }
+  .trip button {
+    position: absolute;
+    top: 22px;
+    right: 22px;
+    min-height: 44px;
+    padding: 0 18px;
+    border: 1px solid #ffffff55;
+    border-radius: 8px;
+    background: #070a12aa;
+    color: #fff;
+  }
+  @media (max-width: 700px) {
+    .corner > button {
+      width: 150px;
+      height: 88px;
+    }
+  }
+</style>

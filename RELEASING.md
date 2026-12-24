@@ -20,7 +20,7 @@ Scheduled daily at midnight UTC (`0 0 * * *`, 05:30 IST). GitHub may delay execu
 
 Only the newest stable release gets routine feed refreshes. A release whose initial image publication failed is also retried until its image metadata asset exists. If an unreleased merge is waiting because a previous run failed or was superseded, it is reconciled before refresh.
 
-The feed is `https://harish2k01.in/rss/`. Normalize, sort, deduplicate, and select the latest three articles, then hash their titles, canonical URLs, and displayed dates. Feed build timestamps, tracking parameters, and edits to older articles do not cause image churn. New articles, edits to displayed titles/links/dates, and deletions affecting the displayed three do.
+The feed is `https://harish2k01.in/rss/`. Normalize, sort, deduplicate, and select the latest three articles, then hash their titles, canonical URLs, displayed dates, and cover addresses. A cover that cannot be fetched is left out, so the next run tries again. Feed build timestamps, tracking parameters, and edits to older articles do not cause image churn. New articles, edits to displayed titles/links/dates/covers, and deletions affecting the displayed three do.
 
 | Situation                                                       | Result                                                                            |
 | --------------------------------------------------------------- | --------------------------------------------------------------------------------- |
@@ -66,6 +66,6 @@ After publication, the latest stable release calls the `homelab-ops` version upd
 
 Recommended branch protection requires `release-label` and `validate` on pull requests to `main`, requires a pull request before merging, and blocks force pushes and branch deletion. Tag protection should prevent moving/deleting `v*` tags while allowing the release workflow to create them. These settings are managed in GitHub, separately from the checked-in workflows.
 
-All jobs use the dedicated ARC runner. PR validation only runs for same-repository branches, with read-only permissions and no publishing credentials. External fork jobs are skipped; reviewed contributions can be imported into a maintainer branch. Keep approval for **all external contributors** enabled and review workflow changes before approving a run, since a fork can propose its own runner selection. Checkout in this repository does not persist credentials in Git configuration.
+PR validation runs on GitHub-hosted runners with read-only permissions and no publishing credentials. Keep approval for **all external contributors** enabled and review workflow changes before approving a run, since a fork can propose its own runner selection. Checkout in this repository does not persist credentials in Git configuration.
 
 Repository visibility and GHCR package visibility are separate settings. Public packages support anonymous image pulls; private packages require registry pull credentials on the deployment.

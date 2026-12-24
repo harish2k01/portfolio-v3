@@ -12,7 +12,7 @@ concurrency:
 jobs:
   scan:
     name: SonarQube scan
-    runs-on: portfolio-next-runner
+    runs-on: portfolio-v3-runner
     steps:
       - uses: actions/checkout@v4
         with:

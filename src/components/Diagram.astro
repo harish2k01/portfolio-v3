@@ -1,0 +1,388 @@
+---
+interface Props {
+  type: string;
+  label?: string;
+}
+const { type, label } = Astro.props;
+const bars = [38, 62, 50, 84, 70, 96, 78];
+---
+
+<svg
+  class="diagram"
+  viewBox="0 0 440 260"
+  role={label ? "img" : undefined}
+  aria-label={label}
+  aria-hidden={label ? undefined : "true"}
+>
+  {
+    type === "homelab-ops" && (
+      <g>
+        <path class="flow" d="M116 104h54M270 104h46" />
+        <path class="line" d="M366 176v34H66v-60" />
+        <path class="line" d="m60 158 6-9 6 9" />
+        <rect class="box" x="16" y="62" width="100" height="84" rx="8" />
+        <path class="line" d="M52 84v28M52 94c18 0 28-2 28-10" />
+        <circle class="dot" cx="52" cy="82" r="5" />
+        <circle class="dot" cx="80" cy="82" r="5" />
+        <circle class="dot" cx="52" cy="114" r="5" />
+        <text x="66" y="136">
+          Git
+        </text>
+        <rect class="solid" x="170" y="62" width="100" height="84" rx="8" />
+        <path
+          class="light"
+          d="M206 92a16 16 0 0 1 28-6m0-9v10h-10M234 98a16 16 0 0 1-28 6m0 9v-10h10"
+        />
+        <text class="on" x="220" y="136">
+          Argo CD
+        </text>
+        <rect class="box" x="316" y="32" width="108" height="144" rx="8" />
+        {[0, 1, 2].map((i) => (
+          <g>
+            <rect
+              class="soft"
+              x="330"
+              y={46 + i * 32}
+              width="80"
+              height="24"
+              rx="4"
+            />
+            <circle class="ok" cx="342" cy={58 + i * 32} r="4" />
+            <path class="line" d={`M354 ${58 + i * 32}h42`} />
+          </g>
+        ))}
+        <text x="370" y="162">
+          Cluster
+        </text>
+        <text class="small" x="216" y="234">
+          checks they still match, all day
+        </text>
+      </g>
+    )
+  }
+  {
+    type === "helm-charts" && (
+      <g>
+        <path
+          class="flow"
+          d="M126 130h54M268 118c26 0 20-54 46-54M268 142c26 0 20 54 46 54"
+        />
+        <rect class="box" x="16" y="70" width="110" height="120" rx="8" />
+        <path class="line" d="M36 96h54M36 114h70M36 132h40M36 150h62" />
+        <text x="71" y="176">
+          One chart
+        </text>
+        <rect class="solid" x="180" y="92" width="88" height="76" rx="8" />
+        <path class="light" d="m212 124 9 9 17-19" />
+        <text class="on" x="224" y="156">
+          Release
+        </text>
+        <rect class="box" x="314" y="30" width="110" height="68" rx="8" />
+        <text x="369" y="60">
+          Helm repo
+        </text>
+        <text class="small" x="369" y="81">
+          GitHub Pages
+        </text>
+        <rect class="box" x="314" y="162" width="110" height="68" rx="8" />
+        <text x="369" y="192">
+          OCI image
+        </text>
+        <text class="small" x="369" y="213">
+          GHCR
+        </text>
+      </g>
+    )
+  }
+  {
+    type === "k8s-debug-pod" && (
+      <g>
+        <rect class="dash" x="16" y="20" width="408" height="220" rx="12" />
+        <text class="small left" x="32" y="46">
+          the cluster
+        </text>
+        <rect class="box" x="34" y="92" width="96" height="84" rx="8" />
+        <circle class="bad" cx="82" cy="122" r="9" />
+        <text x="82" y="160">
+          App
+        </text>
+        <path class="flow" d="M196 134h-66" />
+        <rect class="solid" x="196" y="62" width="210" height="152" rx="8" />
+        <text class="code" x="212" y="92">
+          $ dig app.svc
+        </text>
+        <text class="code dim" x="212" y="114">
+          no such host
+        </text>
+        <text class="code" x="212" y="142">
+          $ curl -v :8080
+        </text>
+        <text class="code dim" x="212" y="164">
+          connected
+        </text>
+        <text class="code" x="212" y="192">
+          $ tcpdump▮
+        </text>
+      </g>
+    )
+  }
+  {
+    type === "grafana-dashboards" && (
+      <g>
+        <path class="flow" d="M100 130h44M212 130h40" />
+        <rect class="box" x="16" y="84" width="84" height="92" rx="8" />
+        <text class="big" x="58" y="130">
+          {"{ }"}
+        </text>
+        <text x="58" y="160">
+          JSON
+        </text>
+        <rect class="solid" x="144" y="94" width="68" height="72" rx="8" />
+        <path class="light" d="M168 112v20M168 118c14 0 20-1 20-7" />
+        <text class="on" x="178" y="154">
+          Git
+        </text>
+        <rect class="box" x="252" y="30" width="172" height="200" rx="8" />
+        <path
+          class="line"
+          d="M268 92c18-4 22-30 40-26s20 20 38 10 26-34 62-26"
+        />
+        <path class="line faint" d="M268 104h140" />
+        {bars.map((h, i) => (
+          <rect
+            class={i === 5 ? "bar hot" : "bar"}
+            x={268 + i * 20.5}
+            y={196 - h * 0.76}
+            width="14"
+            height={h * 0.76}
+            rx="2"
+          />
+        ))}
+        <text x="338" y="218">
+          Grafana
+        </text>
+      </g>
+    )
+  }
+  {
+    type === "terminal" && (
+      <g>
+        <rect class="solid" x="30" y="24" width="380" height="212" rx="10" />
+        <text class="code dim" x="50" y="56">
+          NAME READY STATUS
+        </text>
+        <rect class="pick" x="42" y="68" width="356" height="26" rx="3" />
+        {[
+          "web-7c9b      1/1     Running",
+          "api-58d4      1/1     Running",
+          "jobs-2f6c     0/1     Pending",
+          "db-0          1/1     Running",
+        ].map((row, i) => (
+          <text
+            class={i === 2 ? "code amber" : i ? "code" : "code picked"}
+            x="50"
+            y={86 + i * 28}
+          >
+            {row}
+          </text>
+        ))}
+        <path class="light faint" d="M42 194h356" />
+        <text class="code dim" x="50" y="218">
+          :pods /filter l logs
+        </text>
+      </g>
+    )
+  }
+  {
+    type === "home" && (
+      <g>
+        <path
+          class="box"
+          d="M84 118 220 26l136 92v110a8 8 0 0 1-8 8H92a8 8 0 0 1-8-8Z"
+        />
+        {[0, 1, 2].map((i) => (
+          <g>
+            <rect
+              class="solid"
+              x="130"
+              y={112 + i * 38}
+              width="180"
+              height="28"
+              rx="5"
+            />
+            <circle class="ok" cx="148" cy={126 + i * 38} r="4" />
+            <circle class="ok" cx="162" cy={126 + i * 38} r="4" />
+            {[0, 1, 2, 3, 4, 5].map((n) => (
+              <path
+                class="light faint"
+                d={`M${212 + n * 14} ${120 + i * 38}v12`}
+              />
+            ))}
+          </g>
+        ))}
+      </g>
+    )
+  }
+  {
+    type === "logs" && (
+      <g>
+        {[0, 1, 2].map((i) => (
+          <g>
+            <path
+              class="flow"
+              d={`M108 ${60 + i * 70}C150 ${60 + i * 70} 138 130 178 130`}
+            />
+            <rect
+              class="box"
+              x="24"
+              y={38 + i * 70}
+              width="84"
+              height="44"
+              rx="7"
+            />
+            <path
+              class="line"
+              d={`M40 ${54 + i * 70}h50M40 ${66 + i * 70}h32`}
+            />
+          </g>
+        ))}
+        <path class="flow" d="M262 130h42" />
+        <rect class="solid" x="178" y="98" width="84" height="64" rx="8" />
+        <text class="on" x="220" y="135">
+          Alloy
+        </text>
+        <path
+          class="box"
+          d="M304 74c0-22 112-22 112 0v112c0 22-112 22-112 0Z"
+        />
+        <path class="line" d="M304 74c0 22 112 22 112 0" />
+        <text x="360" y="146">
+          Loki
+        </text>
+      </g>
+    )
+  }
+  {
+    type === "article" && (
+      <g>
+        <rect class="box" x="120" y="24" width="200" height="212" rx="8" />
+        <rect class="solid" x="142" y="48" width="156" height="66" rx="5" />
+        <path
+          class="line"
+          d="M142 138h156M142 158h140M142 178h156M142 198h92"
+        />
+      </g>
+    )
+  }
+</svg>
+
+<style>
+  .diagram {
+    width: 100%;
+    height: auto;
+    font-family: var(--sans);
+  }
+  .box {
+    fill: var(--raised);
+    stroke: var(--ink);
+    stroke-width: 1.5;
+  }
+  .solid {
+    fill: var(--card);
+  }
+  .soft {
+    fill: var(--paper);
+  }
+  .dash {
+    fill: none;
+    stroke: var(--line-strong);
+    stroke-width: 1.5;
+    stroke-dasharray: 5 6;
+  }
+  .line,
+  .light,
+  .flow {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.6;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .light {
+    stroke: #fff;
+  }
+  .faint {
+    opacity: 0.35;
+  }
+  .flow {
+    stroke: var(--red);
+    stroke-width: 2;
+    stroke-dasharray: 1 7;
+    animation: move 1.1s linear infinite;
+  }
+  @keyframes move {
+    from {
+      stroke-dashoffset: 16;
+    }
+  }
+  .dot {
+    fill: var(--raised);
+    stroke: var(--ink);
+    stroke-width: 1.6;
+  }
+  .ok {
+    fill: #35b56c;
+  }
+  .bad {
+    fill: var(--red);
+  }
+  .bar {
+    fill: var(--line-strong);
+  }
+  .hot {
+    fill: var(--red);
+  }
+  .pick {
+    fill: #fff;
+  }
+  text {
+    fill: var(--ink);
+    font-size: 15px;
+    font-weight: 600;
+    text-anchor: middle;
+  }
+  .small {
+    fill: var(--soft);
+    font-size: 13px;
+    font-weight: 400;
+  }
+  .left,
+  .code {
+    text-anchor: start;
+  }
+  .big {
+    font-size: 24px;
+    font-weight: 400;
+  }
+  .on {
+    fill: #fff;
+  }
+  .code {
+    fill: #f1f2f3;
+    font: 500 13.5px var(--mono);
+    white-space: pre;
+  }
+  .dim {
+    fill: #9fa5ab;
+  }
+  .amber {
+    fill: #f4c766;
+  }
+  .picked {
+    fill: #17181a;
+  }
+  :global([data-theme="night"]) .solid {
+    fill: #050506;
+    stroke: var(--line-strong);
+  }
+</style>

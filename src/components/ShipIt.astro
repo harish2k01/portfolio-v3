@@ -1,0 +1,388 @@
+---
+// How the cluster is updated, as a small film that plays by itself.
+// The full simulation, with things to press and break, is on /deploy/.
+import { Image } from "astro:assets";
+import Icon from "./Icon.astro";
+import mini from "../assets/mini.webp";
+import laptop from "../assets/laptop.webp";
+import pve from "../assets/pve.webp";
+const boxes = [
+  ["apollo", pve],
+  ["athena", mini],
+  ["hermes", laptop],
+] as const;
+const steps = [
+  "I change the version of an app in Git.",
+  "Argo CD notices that the machines no longer match.",
+  "It updates them one at a time, so the app stays online.",
+];
+---
+
+<section id="gitops" class="container section" aria-labelledby="ship-heading">
+  <div class="ship" data-ship data-rise="grow">
+    <div class="copy">
+      <h2 id="ship-heading">How I update it</h2>
+      <p class="intro">I don’t log in to servers to change things.</p>
+      <ol>
+        {
+          steps.map((step, i) => (
+            <li data-step={i}>
+              <span aria-hidden="true">{i + 1}</span>
+              {step}
+            </li>
+          ))
+        }
+      </ol>
+      <a class="button" href="/deploy/">See how it works</a>
+    </div>
+    <div class="film">
+      <div class="flow" aria-hidden="true">
+        <div class="git">
+          <Icon name="branch" size={26} /><b>Git</b><code data-asked>1.0</code>
+        </div>
+        <i class="wire" data-first></i>
+        <div class="argo"><Icon name="sync" size={30} /><b>Argo CD</b></div>
+        <i class="wire" data-second></i>
+        <ul>
+          {
+            boxes.map(([name, picture]) => (
+              <li>
+                <Image src={picture} alt="" width={200} loading="lazy" />
+                <b>{name}</b>
+                <code>1.0</code>
+              </li>
+            ))
+          }
+        </ul>
+      </div>
+      <p class="note">
+        A simulated example, not my live cluster.
+        <button type="button" data-pause hidden>Pause</button>
+      </p>
+    </div>
+  </div>
+</section>
+
+<script>
+  const root = document.querySelector<HTMLElement>("[data-ship]")!;
+  const $ = (s: string) => root.querySelector<HTMLElement>(s)!;
+  const asked = $("[data-asked]"),
+    argo = $(".argo"),
+    pause = $("[data-pause]");
+  const steps = [...root.querySelectorAll<HTMLElement>("[data-step]")];
+  const pods = [...root.querySelectorAll<HTMLElement>(".flow li code")];
+  const still = matchMedia("(prefers-reduced-motion: reduce)").matches;
+  let seen = false,
+    paused = false,
+    playing: Animation | null = null,
+    version = 0;
+  const going = () => seen && !paused && !document.hidden;
+
+  /** Everything runs on one clock, which stops when nobody is watching. */
+  async function play(animation: Animation) {
+    playing = animation;
+    if (!going()) animation.pause();
+    await animation.finished;
+  }
+  const wait = (ms: number) => play(root.animate([], { duration: ms }));
+  function refresh() {
+    if (going()) playing?.play();
+    else playing?.pause();
+  }
+  async function travel(wire: string, row = 1) {
+    const track = $(`[data-${wire}]`);
+    const dot = document.createElement("i");
+    track.append(dot);
+    const end = pods[row].closest("li")!.getBoundingClientRect(),
+      line = track.getBoundingClientRect();
+    const drop =
+      wire === "second" ? end.top + end.height / 2 - line.top - 1 : 0;
+    await play(
+      dot.animate(
+        [
+          { left: "0%", transform: "scale(.4)", offset: 0 },
+          { left: "55%", transform: "scale(1)", offset: 0.55 },
+          { left: "100%", transform: `translateY(${drop}px) scale(.7)` },
+        ],
+        { duration: 900, easing: "cubic-bezier(.45,0,.3,1)", fill: "forwards" },
+      ),
+    );
+    dot.remove();
+  }
+  /** The old label drops out, and the new one takes its place. */
+  async function swap(label: HTMLElement, text: string, tone = "") {
+    await play(
+      label.animate(
+        { opacity: 0, transform: "translateY(10px) scale(.8)" },
+        { duration: 200, easing: "ease-in" },
+      ),
+    );
+    label.textContent = text;
+    label.dataset.tone = tone;
+    await play(
+      label.animate(
+        [
+          { opacity: 0, transform: "translateY(-12px) scale(.8)" },
+          { opacity: 1, transform: "none" },
+        ],
+        { duration: 340, easing: "cubic-bezier(.2,.9,.3,1.3)" },
+      ),
+    );
+  }
+  const step = (n: number) =>
+    steps.forEach((line, i) => {
+      line.toggleAttribute("data-on", i === n);
+      line.toggleAttribute("data-done", i < n);
+    });
+
+  async function film() {
+    for (;;) {
+      const next = `1.${++version % 10}`;
+      step(0);
+      await wait(700);
+      await swap(asked, next);
+      await wait(900);
+      await travel("first");
+      step(1);
+      argo.dataset.busy = "";
+      await wait(1500);
+      step(2);
+      for (const [i, pod] of pods.entries()) {
+        await travel("second", i);
+        const box = pod.closest("li")!;
+        box.dataset.busy = "";
+        await swap(pod, "…", "busy");
+        await wait(650);
+        await swap(pod, next);
+        delete box.dataset.busy;
+      }
+      delete argo.dataset.busy;
+      step(3);
+      await wait(3200);
+    }
+  }
+  if (!still && "animate" in root) {
+    pause.hidden = false;
+    pause.addEventListener("click", () => {
+      paused = !paused;
+      pause.textContent = paused ? "Play" : "Pause";
+      refresh();
+    });
+    document.addEventListener("visibilitychange", refresh);
+    new IntersectionObserver(
+      ([entry]) => {
+        seen = entry.isIntersecting;
+        refresh();
+      },
+      { threshold: 0.35 },
+    ).observe($(".flow"));
+    void film();
+  }
+</script>
+
+<style>
+  .ship {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: clamp(28px, 5vw, 72px);
+    align-items: center;
+    padding: clamp(24px, 4vw, 56px);
+    border-radius: 16px;
+    background: var(--panel);
+  }
+  .intro {
+    margin-top: 14px;
+    font-size: 1.2rem;
+  }
+  ol {
+    display: grid;
+    gap: 14px;
+    margin: 22px 0 28px;
+  }
+  ol li {
+    display: grid;
+    grid-template-columns: 30px 1fr;
+    gap: 14px;
+    align-items: start;
+  }
+  ol span {
+    display: grid;
+    place-items: center;
+    width: 30px;
+    height: 30px;
+    margin-top: -1px;
+    border: 2px solid var(--line-strong);
+    border-radius: 50%;
+    font-weight: 600;
+    font-size: 0.92rem;
+    transition:
+      background 0.4s,
+      border-color 0.4s,
+      color 0.4s;
+  }
+  [data-on] span {
+    border-color: var(--ink);
+    background: var(--ink);
+    color: var(--on-ink);
+  }
+  [data-done] span {
+    border-color: #1f7d48;
+    background: #1f7d48;
+    color: #fff;
+  }
+  .note {
+    margin-top: 22px;
+    color: var(--soft);
+    text-align: center;
+  }
+  .note button {
+    min-height: 32px;
+    padding: 0 6px;
+    border: 0;
+    background: none;
+    color: var(--ink);
+    text-decoration: underline;
+    text-underline-offset: 4px;
+  }
+  .flow {
+    display: grid;
+    grid-template-columns: auto minmax(20px, 1fr) auto minmax(20px, 1fr) auto;
+    align-items: center;
+  }
+  .git,
+  .argo {
+    display: grid;
+    gap: 6px;
+    justify-items: center;
+    text-align: center;
+  }
+  .git {
+    padding: 16px 18px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--raised);
+  }
+  b {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+  code {
+    min-width: 3.3em;
+    padding: 2px 10px;
+    border-radius: 6px;
+    background: #1f7d48;
+    color: #fff;
+    font: 600 0.95rem/1.6 var(--mono);
+    text-align: center;
+  }
+  code[data-tone="busy"] {
+    background: #a85f00;
+  }
+  .argo :global(svg) {
+    box-sizing: content-box;
+    padding: 20px;
+    border: 4px solid var(--good);
+    border-radius: 50%;
+    background: var(--raised);
+    transition: border-color 0.3s;
+  }
+  .argo[data-busy] :global(svg) {
+    border-color: var(--warn);
+    animation: spin 1.4s linear infinite;
+  }
+  @keyframes spin {
+    to {
+      rotate: 360deg;
+    }
+  }
+  .wire {
+    position: relative;
+    z-index: 1;
+    height: 2px;
+    background: var(--line-strong);
+  }
+  .wire :global(i) {
+    position: absolute;
+    top: -7px;
+    width: 16px;
+    height: 16px;
+    margin-left: -8px;
+    border-radius: 50%;
+    background: var(--ink);
+  }
+  ul {
+    display: grid;
+    gap: 10px;
+  }
+  ul li {
+    display: grid;
+    grid-template-columns: 92px 62px auto;
+    gap: 12px;
+    align-items: center;
+    padding: 6px 14px;
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    background: var(--raised);
+    transition:
+      border-color 0.4s,
+      box-shadow 0.4s;
+  }
+  ul li[data-busy] {
+    border-color: var(--warn);
+    box-shadow: 0 0 0 1px var(--warn);
+  }
+  ul li :global(img) {
+    width: 92px;
+    height: 66px;
+    object-fit: contain;
+  }
+  /* Black machines on a dark card: a soft light behind them, colours as is. */
+  :global([data-theme="night"]) ul li :global(img) {
+    border-radius: 8px;
+    background: radial-gradient(closest-side, #868b93, #4a4e5500);
+  }
+  @media (max-width: 1000px) {
+    .ship {
+      grid-template-columns: minmax(0, 1fr);
+    }
+  }
+  @media (max-width: 350px) {
+    .flow {
+      grid-template-columns: auto minmax(8px, 1fr) auto minmax(8px, 1fr) auto;
+    }
+  }
+  @media (max-width: 560px) {
+    .ship {
+      margin-inline: calc(var(--gutter) * -1);
+      padding: 32px var(--gutter);
+      border-radius: 0;
+    }
+    .git {
+      padding: 12px 10px;
+    }
+    .argo :global(svg) {
+      width: 24px;
+      height: 24px;
+      padding: 14px;
+    }
+    b {
+      font-size: 0.9rem;
+    }
+    ul li {
+      grid-template-columns: 54px auto;
+      gap: 0 8px;
+      padding: 6px 10px;
+    }
+    ul li :global(img) {
+      grid-row: span 2;
+      width: 54px;
+      height: 48px;
+    }
+    ul li code {
+      justify-self: start;
+      min-width: 2.6em;
+      padding: 0 8px;
+      font-size: 0.82rem;
+    }
+  }
+</style>

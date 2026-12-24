@@ -4,9 +4,14 @@
     <meta charset="utf-8" />
     <style>
       @font-face {
-        font-family: Display;
-        font-weight: 200 800;
-        src: url("../../node_modules/@fontsource-variable/bricolage-grotesque/files/bricolage-grotesque-latin-wght-normal.woff2");
+        font-family: Geist;
+        font-weight: 100 900;
+        src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2");
+      }
+      @font-face {
+        font-family: "Geist Variable";
+        font-weight: 100 900;
+        src: url("../../node_modules/@fontsource-variable/geist/files/geist-latin-wght-normal.woff2");
       }
       body {
         position: relative;
@@ -14,65 +19,72 @@
         width: 1200px;
         height: 630px;
         margin: 0;
-        background: #cdbcf7;
-        color: #231a3a;
-        font-family: Display;
+        background: #f3f4f4;
+        color: #17181a;
+        font-family: Geist;
       }
       h1 {
         position: absolute;
-        top: 112px;
+        top: 104px;
         left: 70px;
+        width: 500px;
         margin: 0;
-        font-size: 112px;
-        font-weight: 800;
-        line-height: 0.9;
-        letter-spacing: -0.055em;
+        font-size: 72px;
+        font-weight: 600;
+        line-height: 1;
+        letter-spacing: -0.045em;
       }
       p {
         position: absolute;
+        bottom: 74px;
         left: 74px;
-        top: 340px;
         margin: 0;
-        font-size: 42px;
-        font-weight: 700;
-        letter-spacing: -0.02em;
+        font-size: 30px;
+        line-height: 1.35;
+        color: #565b61;
       }
-      .domain {
-        top: auto;
-        bottom: 62px;
-        font-size: 28px;
+      b {
+        color: #17181a;
+        font-weight: 600;
       }
-      .arch {
+      img {
         position: absolute;
-        right: 64px;
-        bottom: 0;
-        overflow: hidden;
-        width: 380px;
-        height: 520px;
-        border-radius: 190px 190px 0 0;
-        background: #ff9780;
+        top: -6px;
+        right: -10px;
+        height: 645px;
       }
-      .arch img {
-        width: 100%;
-        height: 100%;
-        object-fit: cover;
-        object-position: 56% 50%;
-        filter: grayscale(1) contrast(1.12) brightness(1.12);
-        mix-blend-mode: multiply;
+      /* The other pages: a picture card on the right, the title on the left. */
+      .page img {
+        top: 40px;
+        right: 24px;
+        height: 550px;
       }
-      .hermes {
+      .page h1 {
+        width: 480px;
+        font-size: 66px;
+      }
+      .page p {
+        width: 470px;
+      }
+      .art {
         position: absolute;
-        right: 380px;
-        bottom: -34px;
-        width: 220px;
+        top: 95px;
+        right: 60px;
+        display: grid;
+        place-items: center;
+        width: 580px;
+        height: 440px;
+        border-radius: 24px;
+        background: #e9eaeb;
       }
+      .art svg {
+        width: 520px;
+        height: auto;
+      }
+      /*styles*/
     </style>
   </head>
-  <body>
-    <h1>Harish<br />Thangadurai</h1>
-    <p>I make systems make sense.</p>
-    <p class="domain">harish2k01.xyz</p>
-    <div class="arch"><img src="../../src/assets/harish.jpg" alt="" /></div>
-    <img class="hermes" src="../../src/assets/gods/hermes.png" alt="" />
+  <body class="<!--kind-->">
+    <!--card-->
   </body>
 </html>

@@ -17,14 +17,12 @@
     "prebuild": "node scripts/blog.mjs && node scripts/activity.mjs",
     "blog:refresh": "node scripts/blog.mjs --strict",
     "test:unit": "node --test tests/*.test.mjs",
-    "asset:delorean": "node scripts/render-delorean.mjs && node scripts/render-delorean.mjs --side",
     "asset:og": "node scripts/render-og.mjs"
   },
   "dependencies": {
-    "@fontsource-variable/bricolage-grotesque": "^5.3.2",
-    "@fontsource-variable/jetbrains-mono": "5.3.0",
-    "@fontsource-variable/manrope": "5.3.0",
-    "astro": "7.3.5",
+    "@fontsource-variable/geist": "^5.3.1",
+    "@fontsource-variable/geist-mono": "^5.3.1",
+    "astro": "7.5.3",
     "three": "^0.188.0"
   },
   "devDependencies": {
@@ -34,7 +32,7 @@
     "fast-xml-validator": "1.4.2",
     "prettier": "3.6.2",
     "prettier-plugin-astro": "0.14.1",
-    "sharp": "0.35.4",
+    "sharp": "0.35.6",
     "typescript": "5.9.3"
   }
 }
