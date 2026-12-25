@@ -1,0 +1,247 @@
+---
+// Hidden until the mail sender says it is there, so nobody writes into a void.
+---
+
+<form class="form" data-contact hidden novalidate>
+  <div class="field">
+    <label for="contact-name">Your name</label>
+    <input
+      id="contact-name"
+      name="name"
+      type="text"
+      autocomplete="name"
+      maxlength="100"
+      required
+      aria-describedby="contact-name-error"
+    />
+    <p class="error" id="contact-name-error" data-error="name" hidden></p>
+  </div>
+  <div class="field">
+    <label for="contact-email">Your email</label>
+    <input
+      id="contact-email"
+      name="email"
+      type="email"
+      inputmode="email"
+      autocomplete="email"
+      maxlength="254"
+      required
+      aria-describedby="contact-email-error"
+    />
+    <p class="error" id="contact-email-error" data-error="email" hidden></p>
+  </div>
+  <div class="field wide">
+    <label for="contact-message">Message</label>
+    <textarea
+      id="contact-message"
+      name="message"
+      rows="6"
+      maxlength="5000"
+      required
+      aria-describedby="contact-message-error"></textarea>
+    <p class="error" id="contact-message-error" data-error="message" hidden></p>
+  </div>
+  <div class="trap" aria-hidden="true">
+    <label for="contact-website">Leave this empty</label>
+    <input
+      id="contact-website"
+      name="website"
+      type="text"
+      tabindex="-1"
+      autocomplete="off"
+    />
+  </div>
+  <div class="wide send">
+    <button type="submit" class="button">Send message</button>
+    <p class="soft">I’ll only use your email address to reply.</p>
+  </div>
+  <p class="wide status" role="status" data-status></p>
+</form>
+<p class="thanks" data-thanks tabindex="-1" hidden></p>
+
+<script>
+  import { openForm, sendLetter, type Outcome } from "../lib/contact";
+  const form = document.querySelector<HTMLFormElement>("[data-contact]")!;
+  const thanks = document.querySelector<HTMLElement>("[data-thanks]")!;
+  const status = form.querySelector<HTMLElement>("[data-status]")!;
+  const button = form.querySelector<HTMLButtonElement>("button")!;
+  let ticket = "";
+  let sending = false;
+
+  const wrong = {
+    name: "Please add your name.",
+    email: "Please check your email address.",
+    message: "Please write a message.",
+  };
+  type Field = keyof typeof wrong;
+  const fields = Object.keys(wrong) as Field[];
+  const input = (name: Field) =>
+    form.elements.namedItem(name) as HTMLInputElement | HTMLTextAreaElement;
+  function mark(name: Field, bad: boolean) {
+    const error = form.querySelector<HTMLElement>(`[data-error="${name}"]`)!;
+    error.hidden = !bad;
+    error.textContent = bad ? wrong[name] : "";
+    if (bad) input(name).setAttribute("aria-invalid", "true");
+    else input(name).removeAttribute("aria-invalid");
+  }
+  const bad = (name: Field) =>
+    !input(name).value.trim() || !input(name).validity.valid;
+  for (const name of fields)
+    input(name).addEventListener("input", () => {
+      if (input(name).hasAttribute("aria-invalid")) mark(name, bad(name));
+    });
+
+  const news: Partial<Record<Outcome, string>> = {
+    busy: "The form has had a lot of messages in the last hour. Please try again later, or write to the address on this page.",
+    closed:
+      "The form isn’t working right now. Your message is still here, so you can copy it into an email.",
+    failed:
+      "That didn’t send. Your message is still here, so please try again, or write to the address on this page.",
+  };
+
+  form.addEventListener("submit", async (event) => {
+    event.preventDefault();
+    if (sending) return;
+    const missing = fields.filter((name) => {
+      mark(name, bad(name));
+      return bad(name);
+    });
+    status.textContent = "";
+    if (missing.length) {
+      input(missing[0]!).focus();
+      return;
+    }
+    sending = true;
+    button.disabled = true;
+    button.textContent = "Sending…";
+    const letter = {
+      name: input("name").value.trim(),
+      email: input("email").value.trim(),
+      message: input("message").value.trim(),
+      website: (form.elements.namedItem("website") as HTMLInputElement).value,
+    };
+    const outcome = await sendLetter(letter, ticket);
+    sending = false;
+    button.disabled = false;
+    button.textContent = "Send message";
+    if (outcome === "sent") {
+      form.reset();
+      form.hidden = true;
+      thanks.textContent = `Thanks, ${letter.name}. Your message is on its way, and I’ll reply to ${letter.email}.`;
+      thanks.hidden = false;
+      thanks.focus({ preventScroll: true });
+    } else if (outcome in wrong) {
+      mark(outcome as Field, true);
+      input(outcome as Field).focus();
+    } else status.textContent = news[outcome] ?? news.failed!;
+  });
+
+  async function open() {
+    ticket = (await openForm()) ?? "";
+    form.hidden = !ticket;
+  }
+  // Asked for a little before the reader gets there, or at once when a link
+  // leads straight to it.
+  if (location.hash === "#contact") void open();
+  else {
+    const near = new IntersectionObserver(
+      (entries) => {
+        if (!entries.at(-1)?.isIntersecting) return;
+        near.disconnect();
+        void open();
+      },
+      { rootMargin: "1400px" },
+    );
+    near.observe(form.parentElement!);
+  }
+</script>
+
+<style>
+  .form {
+    display: grid;
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: 22px 24px;
+  }
+  .wide {
+    grid-column: 1 / -1;
+  }
+  label {
+    display: block;
+    margin-bottom: 8px;
+    font-weight: 500;
+  }
+  input,
+  textarea {
+    display: block;
+    width: 100%;
+    min-height: 50px;
+    padding: 11px 14px;
+    border: 1px solid var(--line-strong);
+    border-radius: 8px;
+    background: var(--raised);
+    color: var(--ink);
+    font: inherit;
+  }
+  textarea {
+    min-height: 168px;
+    resize: vertical;
+  }
+  input:hover,
+  textarea:hover {
+    border-color: var(--soft);
+  }
+  input:focus-visible,
+  textarea:focus-visible {
+    border-color: var(--ink);
+    border-radius: 8px;
+    outline-offset: 1px;
+  }
+  [aria-invalid] {
+    border-color: var(--red);
+  }
+  .error {
+    margin-top: 6px;
+    color: var(--red);
+    font-size: 0.95rem;
+  }
+  .send {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 12px 22px;
+    align-items: center;
+  }
+  .send .button {
+    min-width: 164px;
+  }
+  .soft {
+    color: var(--soft);
+  }
+  .status:empty {
+    display: none;
+  }
+  .status {
+    max-width: 62ch;
+  }
+  .thanks {
+    font-size: 1.35rem;
+    font-weight: 500;
+    line-height: 1.4;
+    outline: none;
+    overflow-wrap: anywhere;
+  }
+  .trap {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+  @media (max-width: 620px) {
+    .form {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .send .button {
+      width: 100%;
+    }
+  }
+</style>

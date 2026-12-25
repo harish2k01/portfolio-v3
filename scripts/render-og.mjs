@@ -82,6 +82,17 @@ const cards = {
     "Reviewed in Git, shown in Grafana",
     await diagram("grafana-dashboards"),
   ),
+  "og/iris.png": page("Iris", "Does anything need me?", await diagram("iris")),
+  "og/railwatch.png": page(
+    "RailWatch",
+    "Never miss a booking day",
+    await diagram("railwatch"),
+  ),
+  "og/railwatch-app.png": page(
+    "RailWatch for Android",
+    "Private, offline trip planning",
+    await diagram("railwatch-app"),
+  ),
 };
 
 const template = await read("scripts/assets/og.html");

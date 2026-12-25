@@ -30,8 +30,8 @@ const attrs = (html, name) =>
 test("all generated pages have document metadata and one primary heading", async () => {
   assert.equal(
     pages.length,
-    9,
-    "home, rack, deploy, archive, four project stories, and 404",
+    12,
+    "home, rack, deploy, archive, seven project stories, and 404",
   );
   for (const { file, html } of pages) {
     assert.equal((html.match(/<h1(?:\s|>)/g) || []).length, 1, file);
@@ -211,8 +211,14 @@ test("robots and sitemap use the same deployment origin", async () => {
   const sitemap = await readFile(path.join(root, "sitemap.xml"), "utf8");
   const origin = process.env.SITE_URL || "https://harish2k01.xyz";
   assert.ok(robots.includes(new URL("/sitemap.xml", origin).href));
-  assert.equal((sitemap.match(/<loc>/g) || []).length, 8);
+  assert.equal((sitemap.match(/<loc>/g) || []).length, 11);
   assert.ok(!sitemap.includes("/404"));
+});
+
+test("the contact form waits for its mail sender, and the address never does", () => {
+  const home = pages.find(({ file }) => file === path.join(root, "index.html"));
+  assert.match(home.html, /<form[^>]*\sdata-contact[^>]*\shidden/);
+  assert.match(home.html, /href="mailto:[^"]+@[^"]+"/);
 });
 
 test("redirects stay on the address the visitor used", async () => {

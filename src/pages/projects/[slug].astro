@@ -1,7 +1,11 @@
 ---
+import { Image } from "astro:assets";
 import Layout from "../../layouts/Layout.astro";
 import Icon from "../../components/Icon.astro";
 import Diagram from "../../components/Diagram.astro";
+import booking from "../../assets/railwatch/booking-windows.png";
+import routines from "../../assets/railwatch/routines.png";
+import reminders from "../../assets/railwatch/reminders.png";
 import { projects, lastChanged } from "../../data/projects";
 export function getStaticPaths() {
   return projects.map((project) => ({
@@ -14,24 +18,31 @@ const next =
   projects[
     (projects.findIndex((p) => p.slug === project.slug) + 1) % projects.length
   ];
+const shots =
+  project.slug === "railwatch-app"
+    ? [
+        {
+          src: booking,
+          alt: "The app explains booking windows: a trip on Saturday 16 January opens for booking in two days, at 08:00.",
+        },
+        {
+          src: routines,
+          alt: "A routine for every Friday, with one trip booked and another marked to skip because of a day off.",
+        },
+        {
+          src: reminders,
+          alt: "Reminder settings, with separate times for normal and Tatkal booking.",
+        },
+      ]
+    : [];
 const changed = lastChanged(project.repo);
-const alt: Record<string, string> = {
-  "homelab-ops":
-    "Changes go from Git to Argo CD to the cluster, and Argo CD keeps checking that they still match.",
-  "helm-charts":
-    "One chart is released to two places: a Helm repository on GitHub Pages, and an OCI image in GHCR.",
-  "k8s-debug-pod":
-    "Inside the cluster, a debug pod with dig, curl and tcpdump investigates an app that is failing.",
-  "grafana-dashboards":
-    "Dashboard JSON is reviewed in Git, then shown in Grafana.",
-};
 ---
 
 <Layout
   title={`${project.name} — Harish Thangadurai`}
   description={project.description}
   card={project.slug}
-  cardAlt={`${project.name}, a project by Harish Thangadurai. ${alt[project.slug]}`}
+  cardAlt={`${project.name}, a project by Harish Thangadurai. ${project.drawing}`}
   schema={[
     {
       "@type": "SoftwareSourceCode",
@@ -61,17 +72,32 @@ const alt: Record<string, string> = {
   ]}
 >
   <article class="container project">
-    <a class="text-link" href="/#work">All projects</a>
+    <a class="text-link" href="/projects/">All projects</a>
     <header>
       <div>
         <h1>{project.name}</h1>
         <p class="lead">{project.description}</p>
-        <a
-          class="button"
-          target="_blank"
-          rel="noopener noreferrer"
-          href={project.repo}><Icon name="github" size={18} /> View the code</a
-        >
+        <div class="actions">
+          <a
+            class="button"
+            target="_blank"
+            rel="noopener noreferrer"
+            href={project.repo}
+            ><Icon name="github" size={18} /> View the code</a
+          >
+          {
+            project.link && (
+              <a
+                class="text-link"
+                target="_blank"
+                rel="noopener noreferrer"
+                href={project.link.url}
+              >
+                {project.link.label} <Icon name="arrow" size={16} />
+              </a>
+            )
+          }
+        </div>
       </div>
       <dl>
         <div><dt>Built with</dt><dd>{project.tags.join(", ")}</dd></div>
@@ -86,8 +112,19 @@ const alt: Record<string, string> = {
       </dl>
     </header>
     <div class="art">
-      <Diagram type={project.slug} label={alt[project.slug]} />
+      <Diagram type={project.slug} label={project.drawing} />
     </div>
+    {
+      shots.length > 0 && (
+        <ul class="shots">
+          {shots.map((shot) => (
+            <li>
+              <Image src={shot.src} alt={shot.alt} width={360} quality={85} />
+            </li>
+          ))}
+        </ul>
+      )
+    }
     <div class="story">
       <section><h2>The problem</h2><p>{project.problem}</p></section>
       <section>
@@ -117,6 +154,12 @@ const alt: Record<string, string> = {
   header .lead {
     margin: 20px 0 28px;
   }
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 14px 28px;
+    align-items: center;
+  }
   dl div {
     padding-block: 14px;
     border-top: 1px solid var(--line);
@@ -133,6 +176,19 @@ const alt: Record<string, string> = {
   }
   .art :global(svg) {
     max-width: 760px;
+  }
+  .shots {
+    display: grid;
+    grid-template-columns: repeat(3, minmax(0, 280px));
+    gap: clamp(12px, 3vw, 40px);
+    justify-content: center;
+    margin-top: clamp(28px, 4vw, 48px);
+  }
+  .shots :global(img) {
+    width: 100%;
+    height: auto;
+    border: 1px solid var(--line-strong);
+    border-radius: clamp(10px, 2vw, 22px);
   }
   .story section {
     display: grid;
@@ -179,6 +235,19 @@ const alt: Record<string, string> = {
     text-decoration-thickness: 2px;
   }
   @media (max-width: 760px) {
+    /* Readable size: swipe through them instead of shrinking them. */
+    .shots {
+      grid-template-columns: repeat(3, 220px);
+      justify-content: start;
+      margin-inline: calc(var(--gutter) * -1);
+      padding-inline: var(--gutter);
+      overflow-x: auto;
+      scroll-snap-type: x proximity;
+      scroll-padding-inline: var(--gutter);
+    }
+    .shots li {
+      scroll-snap-align: start;
+    }
     header,
     .story section {
       grid-template-columns: minmax(0, 1fr);

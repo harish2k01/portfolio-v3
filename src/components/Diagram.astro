@@ -5,6 +5,14 @@ interface Props {
 }
 const { type, label } = Astro.props;
 const bars = [38, 62, 50, 84, 70, 96, 78];
+// The Iris ring: six arcs around the clock, clockwise from the top.
+const arc = (i: number, r: number) => {
+  const at = (deg: number) => {
+    const a = ((deg - 90) * Math.PI) / 180;
+    return `${(306 + r * Math.cos(a)).toFixed(1)} ${(130 + r * Math.sin(a)).toFixed(1)}`;
+  };
+  return `M${at(i * 60 + 6)}A${r} ${r} 0 0 1 ${at(i * 60 + 54)}`;
+};
 ---
 
 <svg
@@ -161,6 +169,110 @@ const bars = [38, 62, 50, 84, 70, 96, 78];
         <text x="338" y="218">
           Grafana
         </text>
+      </g>
+    )
+  }
+  {
+    type === "iris" && (
+      <g>
+        <path class="flow" d="M112 130h74" />
+        <rect class="box" x="16" y="62" width="96" height="136" rx="8" />
+        {[0, 1, 2].map((i) => (
+          <g>
+            <rect
+              class="soft"
+              x="28"
+              y={76 + i * 30}
+              width="72"
+              height="22"
+              rx="4"
+            />
+            <circle class="ok" cx="40" cy={87 + i * 30} r="4" />
+            <path class="line" d={`M52 ${87 + i * 30}h36`} />
+          </g>
+        ))}
+        <text x="64" y="186">
+          Cluster
+        </text>
+        <rect class="solid" x="188" y="42" width="236" height="176" rx="16" />
+        {[0, 1, 2, 3, 4, 5].map((i) => (
+          <path class={i === 1 ? "ring raised" : "ring"} d={arc(i, 68)} />
+        ))}
+        <text class="on clock" x="306" y="134">
+          21:40
+        </text>
+        <text class="on note" x="306" y="156">
+          1 needs you
+        </text>
+      </g>
+    )
+  }
+  {
+    type === "railwatch" && (
+      <g>
+        <rect class="box" x="70" y="22" width="300" height="216" rx="10" />
+        <path class="line" d="M70 62h300M118 14v18M322 14v18" />
+        <text x="220" y="49">
+          Every Friday
+        </text>
+        {[0, 1, 2, 3].map((row) =>
+          [0, 1, 2, 3, 4, 5, 6].map((col) => (
+            <rect
+              class={
+                col === 4 ? "solid" : row === 0 && col === 1 ? "hot" : "soft"
+              }
+              x={86 + col * 39}
+              y={76 + row * 39}
+              width="33"
+              height="31"
+              rx="5"
+            />
+          )),
+        )}
+        {[0, 1, 2, 3].map((row) => (
+          <path class="light" d={`m${251} ${92 + row * 39} 5 5 9-10`} />
+        ))}
+        <path class="flow" d="M141 107v101h98" />
+      </g>
+    )
+  }
+  {
+    type === "railwatch-app" && (
+      <g>
+        <rect class="solid" x="140" y="8" width="160" height="244" rx="20" />
+        <path class="light faint" d="M200 24h40" />
+        <text class="on note" x="220" y="60">
+          Booking opens in
+        </text>
+        <text class="on clock" x="220" y="96">
+          14:59
+        </text>
+        <path class="light faint" d="M160 116h120" />
+        <path class="ring raised" d="M160 116h84" />
+        <path
+          class="pick"
+          d="M166 140h108a6 6 0 0 1 6 6v18a8 8 0 0 0 0 16v32a6 6 0 0 1-6 6H166a6 6 0 0 1-6-6v-32a8 8 0 0 0 0-16v-18a6 6 0 0 1 6-6Z"
+        />
+        <text class="ticket" x="220" y="163">
+          MDU → MS
+        </text>
+        <path class="seam" d="M174 172h92" />
+        {[0, 1, 2, 3, 4, 5, 6, 7, 8, 9].map((i) => (
+          <path
+            class="code-bar"
+            style={`stroke-width:${[2, 4, 2, 6, 3, 2, 5, 2, 4, 3][i]}`}
+            d={`M${182 + i * 8.6} 184v22`}
+          />
+        ))}
+        <path
+          class="line"
+          d="M68 118a24 24 0 0 1 48 0c0 22 8 28 8 28H60s8-6 8-28M86 156a7 7 0 0 0 12 0"
+        />
+        <circle class="hot" cx="114" cy="98" r="8" />
+        <path
+          class="line"
+          d="M340 110h56v44a8 8 0 0 1-8 8h-40a8 8 0 0 1-8-8ZM352 110V98a16 16 0 0 1 32 0v12M368 130v12"
+        />
       </g>
     )
   }
@@ -345,6 +457,25 @@ const bars = [38, 62, 50, 84, 70, 96, 78];
   .pick {
     fill: #fff;
   }
+  .ring {
+    fill: none;
+    stroke: #8b9197;
+    stroke-width: 3;
+    stroke-linecap: round;
+  }
+  .raised {
+    stroke: #ff5f73;
+    stroke-width: 8;
+  }
+  .seam {
+    fill: none;
+    stroke: #b9bec2;
+    stroke-width: 1.5;
+    stroke-dasharray: 3 5;
+  }
+  .code-bar {
+    stroke: #17181a;
+  }
   text {
     fill: var(--ink);
     font-size: 15px;
@@ -366,6 +497,18 @@ const bars = [38, 62, 50, 84, 70, 96, 78];
   }
   .on {
     fill: #fff;
+  }
+  .clock {
+    font-size: 30px;
+    letter-spacing: -0.03em;
+    font-variant-numeric: tabular-nums;
+  }
+  .note {
+    font-size: 13px;
+    font-weight: 500;
+  }
+  .ticket {
+    fill: #17181a;
   }
   .code {
     fill: #f1f2f3;

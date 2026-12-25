@@ -22,11 +22,11 @@ npm run preview   # preview the production build
 
 ## What's included
 
-- **Home**: photo, name and intro, the live 3D rack with a word on the cluster behind it, four projects with diagrams, a two-sided experience line, about, skills, the latest three blog articles, and contact.
+- **Home**: photo, name and intro, the live 3D rack with a word on the cluster behind it, six projects with diagrams, a two-sided experience line, about, skills, the latest three blog articles, and a contact form.
 - **Homelab** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch. Below it: a short animation of an update, what the homelab is for, and a link to the Olympus Handbook (`docs.harish2k01.in`).
 - **GitOps** (`/deploy/`): how the cluster is updated, as a simulation. A release, a broken one, more copies, a change by hand, a deleted pod or a pulled plug travels from Git through Argo CD to the machines. It runs in the browser and never touches the real cluster. A link such as `/deploy/#broken` starts an action.
 - **DeLorean**: turns in the corner of every page, or at the end of it on phones and tablets, and drives to an older version of this site. The drive is a short film, fetched only when the menu opens. Destinations are in `src/data/versions.ts`.
-- **Projects**: four project stories with diagrams, and an archive.
+- **Projects**: seven project stories with diagrams, and an archive.
 - Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, a link preview picture for every page (`npm run asset:og` after a build), structured data, sitemap, robots.txt and a real 404 page.
 
 Fonts are bundled. The only external script is a deferred Umami tracker from `umami.harish2k01.xyz`, limited to `harish2k01.xyz` and `www` so previews are not counted. It also reports web vitals, JavaScript errors and clicks on links to other sites, and ignores a few known crawlers.
@@ -66,6 +66,28 @@ kubectl annotate node <name> rack.harish2k01.xyz/model="Mini PC"
 
 The switch and the phone do not report live data. Personal notes for every machine are in `src/data/machines.ts`, and unknown machines get a default note.
 
+## Contact form
+
+```
+browser -> /api/contact on this site -> NGINX in the site's pod -> contact sender inside the cluster -> mail server
+```
+
+`contact/` is a small Go program without dependencies. It is built into the same image, but runs as its own deployment, so the public web server never holds the mail password. It writes to one address, set when it starts; nothing a visitor sends can change that. Messages are not stored or logged.
+
+- It sends as a mail account over TLS, and the visitor's address is only used as "Reply-To".
+- Against spam: a hidden trap field, a signed ticket with the time the form was opened, and no more than 5 messages an hour from one visitor and 20 from everyone. Only pages of this site can use it.
+- The form is hidden until the sender says it is ready. Without a password, or when the sender is down, the page shows the email address alone.
+
+| Setting                 | Purpose                                                          |
+| ----------------------- | ---------------------------------------------------------------- |
+| `CONTACT_FROM`          | Account it sends from, and signs in with                         |
+| `CONTACT_TO`            | Where messages arrive                                            |
+| `CONTACT_PASSWORD_FILE` | File with the password, read each time (`/run/contact/password`) |
+| `SMTP_ADDR`             | Mail server that starts with TLS (`smtp.gmail.com:465`)          |
+| `CONTACT_UPSTREAM`      | Where NGINX finds the sender (set in the image for the homelab)  |
+
+Its tests run with every image build, or with `go test ./...` in `contact/`. In development, `npm run dev` passes `/api/contact` on to `127.0.0.1:8082`.
+
 ## How the 3D works
 
 Everything is modelled in code, without downloaded models.
@@ -82,18 +104,18 @@ Everything is modelled in code, without downloaded models.
 
 ## Edit the content
 
-| File                           | Purpose                                                      |
-| ------------------------------ | ------------------------------------------------------------ |
-| `src/data/profile.ts`          | Identity, social links, career milestones, education, skills |
-| `src/data/projects.ts`         | Featured project stories and archive                         |
-| `src/data/machines.ts`         | Notes for machines, the switch and the phone                 |
-| `src/data/versions.ts`         | Where the DeLorean goes                                      |
-| `src/data/blog.json`           | Article snapshot, generated from RSS                         |
-| `src/data/activity.json`       | Repository snapshot, generated from GitHub                   |
-| `src/pages/index.astro`        | Homepage structure and content                               |
-| `src/scripts/rack/`, `car/`    | The 3D rack and the DeLorean                                 |
-| `src/lib/rack.ts`, `gitops.ts` | Live feed handling, and the GitOps simulation                |
-| `src/styles/global.css`        | Theme and shared styles                                      |
+| File                           | Purpose                                                           |
+| ------------------------------ | ----------------------------------------------------------------- |
+| `src/data/profile.ts`          | Identity, social links, career milestones, education, skills      |
+| `src/data/projects.ts`         | Project stories and archive; `featured` ones are on the home page |
+| `src/data/machines.ts`         | Notes for machines, the switch and the phone                      |
+| `src/data/versions.ts`         | Where the DeLorean goes                                           |
+| `src/data/blog.json`           | Article snapshot, generated from RSS                              |
+| `src/data/activity.json`       | Repository snapshot, generated from GitHub                        |
+| `src/pages/index.astro`        | Homepage structure and content                                    |
+| `src/scripts/rack/`, `car/`    | The 3D rack and the DeLorean                                      |
+| `src/lib/rack.ts`, `gitops.ts` | Live feed handling, and the GitOps simulation                     |
+| `src/styles/global.css`        | Theme and shared styles                                           |
 
 Update career milestones, project descriptions, and social links in the data files above. Layout and styling are separate from the content.
 

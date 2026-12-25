@@ -4,6 +4,7 @@ import Layout from "../layouts/Layout.astro";
 import Icon from "../components/Icon.astro";
 import Diagram from "../components/Diagram.astro";
 import RackStage from "../components/RackStage.astro";
+import ContactForm from "../components/ContactForm.astro";
 import Writing from "../components/Writing.astro";
 import photo from "../assets/harish.jpg";
 import {
@@ -14,6 +15,7 @@ import {
   earlierSkills,
 } from "../data/profile";
 import { projects, otherProjects, taggedProjects } from "../data/projects";
+const featured = projects.filter((project) => project.featured);
 const total = projects.length + otherProjects.length + taggedProjects.length;
 const started = new Date(`${profile.fullTimeSince}T00:00:00Z`);
 const today = new Date();
@@ -128,7 +130,7 @@ const years =
     </div>
     <div class="projects">
       {
-        projects.map((project) => (
+        featured.map((project) => (
           <article data-rise>
             <a href={`/projects/${project.slug}/`}>
               <div class="art">
@@ -283,15 +285,19 @@ const years =
     <div class="section-head" data-rise>
       <h2 id="contact-heading">Say hello</h2>
     </div>
-    <div class="contact" data-rise>
-      <a class="email" href={`mailto:${profile.email}`}>{profile.email}</a>
-      <button
-        type="button"
-        class="button button-quiet"
-        data-copy-email={profile.email}
-        ><Icon name="copy" size={17} /> Copy</button
-      >
-      <span id="copy-status" role="status"></span>
+    <div class="contact">
+      <div class="write"><ContactForm /></div>
+      <div class="address">
+        <p>Or write to me directly:</p>
+        <a class="email" href={`mailto:${profile.email}`}>{profile.email}</a>
+        <button
+          type="button"
+          class="button button-quiet"
+          data-copy-email={profile.email}
+          ><Icon name="copy" size={17} /> Copy</button
+        >
+        <span id="copy-status" role="status"></span>
+      </div>
     </div>
   </section>
 </Layout>
@@ -737,11 +743,44 @@ const years =
     border-radius: 7px;
     background: var(--raised);
   }
-  .contact {
+  .address {
     display: flex;
     flex-wrap: wrap;
     gap: 16px 24px;
     align-items: center;
+  }
+  .address p {
+    display: none;
+    width: 100%;
+    color: var(--soft);
+  }
+  /* The form only appears once it can really send something. */
+  .contact:has(:global([data-contact]:not([hidden]))),
+  .contact:has(:global([data-thanks]:not([hidden]))) {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    gap: 44px clamp(40px, 6vw, 96px);
+    align-items: start;
+  }
+  @media (min-width: 961px) {
+    .contact:has(:global([data-contact]:not([hidden]))),
+    .contact:has(:global([data-thanks]:not([hidden]))) {
+      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
+    }
+  }
+  .contact:has(:global([data-contact]:not([hidden]))) .address,
+  .contact:has(:global([data-thanks]:not([hidden]))) .address {
+    gap: 14px 24px;
+  }
+  .contact:has(:global([data-contact]:not([hidden]))) .address p,
+  .contact:has(:global([data-thanks]:not([hidden]))) .address p {
+    display: block;
+  }
+  .contact:has(:global([data-contact]:not([hidden]))) .email,
+  .contact:has(:global([data-thanks]:not([hidden]))) .email {
+    font-size: clamp(1.25rem, 1.9vw, 1.6rem);
+    text-decoration-thickness: 1.5px;
+    text-underline-offset: 6px;
   }
   .email {
     font-size: clamp(1.4rem, 3.6vw, 2.6rem);
