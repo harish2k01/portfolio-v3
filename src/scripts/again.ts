@@ -16,3 +16,39 @@ export const fetchAgain = (url: string) =>
     if (!reply.ok) throw new Error(`${reply.status} ${url}`);
     return reply;
   });
+/**
+ * Gives up on something that takes too long while the reader is here. It counts
+ * in ticks, so time in which the page itself was busy hardly counts.
+ */
+export function within<T>(seconds: number, work: Promise<T>) {
+  let left = seconds * 4;
+  return new Promise<T>((done, fail) => {
+    const clock = setInterval(() => {
+      if (globalThis.document?.hidden || --left > 0) return;
+      clearInterval(clock);
+      fail(new Error("It took too long"));
+    }, 250);
+    work.then(done, fail).finally(() => clearInterval(clock));
+  });
+}
+/** The fonts for what is painted on the models. Another one will do. */
+export const fontsReady = (...fonts: string[]) =>
+  within(
+    3,
+    Promise.all(fonts.map(async (font) => document.fonts.load(font))),
+  ).catch(() => {});
+/**
+ * Waits until the browser has built the programs asked for so far. Some
+ * browsers never say so. Then drawing simply starts, which waits by itself.
+ */
+export async function programsReady(
+  renderer: { info: { programs: unknown } },
+  seconds = 5,
+) {
+  type Program = { isReady(): boolean };
+  for (let ticks = seconds * 50; ticks > 0; ticks--) {
+    const programs = (renderer.info.programs ?? []) as Program[];
+    if (programs.every((program) => program.isReady())) return;
+    await new Promise((done) => setTimeout(done, 20));
+  }
+}

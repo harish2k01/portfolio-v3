@@ -26,7 +26,7 @@ import decoderWasm from "three/addons/libs/draco/gltf/draco_decoder.wasm?url";
 import studioUrl from "../../assets/models/studio.hdr?url";
 import floorUrl from "../../assets/models/rack.floor.webp?url";
 import roomUrl from "../../assets/models/rack.room?url";
-import { again, fetchAgain } from "../again";
+import { again, fetchAgain, within } from "../again";
 import { steps } from "../breathe";
 import { loadRoom } from "../room";
 import { coat, realSize, wear } from "./surfaces";
@@ -113,7 +113,10 @@ async function picture(url: string): Promise<Texture> {
   try {
     const file = await (await fetchAgain(url)).blob();
     const texture = new Texture(
-      await createImageBitmap(file, { colorSpaceConversion: "none" }),
+      await within(
+        6,
+        createImageBitmap(file, { colorSpaceConversion: "none" }),
+      ),
     );
     texture.needsUpdate = true;
     return texture;
@@ -127,14 +130,22 @@ export async function loadModels(plain = false): Promise<Models> {
   const local = async (url: string) =>
     URL.createObjectURL(await (await fetchAgain(url)).blob());
   const tools = Promise.all([local(decoderJs), local(decoderWasm)]);
-  const ready = tools.then(([js, wasm]) => {
+  const unpackers: DRACOLoader[] = [];
+  const unpacker = tools.then(([js, wasm]) => () => {
     const draco = new DRACOLoader().setDecoderPath({ js, wasm } as never);
-    return { draco, loader: new GLTFLoader().setDRACOLoader(draco) };
+    unpackers.push(draco);
+    return new GLTFLoader().setDRACOLoader(draco);
   });
+  const shared = unpacker.then((make) => make());
   const shape = async (from: string) => {
     const file = fetchAgain(from).then((reply) => reply.arrayBuffer());
-    const { loader } = await ready;
-    return loader.parseAsync(await file, "");
+    const loader = await shared,
+      data = await file;
+    // A helper in the background may fall silent, without an error. Then a
+    // fresh one does it.
+    return within(8, loader.parseAsync(data, "")).catch(async () =>
+      within(20, (await unpacker)().parseAsync(data, "")),
+    );
   };
   const url = (file: string) => files[`../../assets/models/${file}`];
   const pause = steps();
@@ -257,7 +268,7 @@ export async function loadModels(plain = false): Promise<Models> {
     ...NAMES.map(load),
   ]);
   if (!plain) studio.mapping = EquirectangularReflectionMapping;
-  (await ready).draco.dispose();
+  unpackers.forEach((draco) => draco.dispose());
   (await tools).forEach((file) => URL.revokeObjectURL(file));
   if (floor) floor.flipY = false;
   return {

@@ -64,7 +64,7 @@ import night from "../assets/stills/car-night.webp";
 </div>
 
 <script>
-  import { again } from "../scripts/again";
+  import { again, fontsReady } from "../scripts/again";
   const corner = document.querySelector<HTMLElement>("[data-corner]")!;
   const button = corner.querySelector("button")!;
   const canvas = corner.querySelector("canvas")!;
@@ -115,7 +115,7 @@ import night from "../assets/stills/car-night.webp";
         await new Promise((done) => setTimeout(done, 250));
       if (matchMedia("(pointer: coarse)").matches) await near();
       const { cornerCar } = await again(() => import("../scripts/car/corner"));
-      await document.fonts.load('700 40px "Geist Variable"').catch(() => {});
+      await fontsReady('700 40px "Geist Variable"');
       car = await cornerCar(canvas, reduced.matches, leftAt());
       corner.dataset.ready = "";
       const night = () =>
@@ -124,8 +124,8 @@ import night from "../assets/stills/car-night.webp";
       addEventListener("themechange", night);
       if (reduced.matches) return;
       keepGoing();
-      new IntersectionObserver(([entry]) => {
-        seen = entry.isIntersecting;
+      new IntersectionObserver((entries) => {
+        seen = entries[entries.length - 1].isIntersecting;
         keepGoing();
       }).observe(corner);
       document.addEventListener("visibilitychange", keepGoing);
