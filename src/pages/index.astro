@@ -23,28 +23,6 @@ const pending =
     today.getUTCDate() < started.getUTCDate());
 const years =
   today.getUTCFullYear() - started.getUTCFullYear() - Number(pending);
-const practice = [
-  {
-    icon: "server",
-    title: "Run",
-    text: "Proxmox, Talos Linux and Kubernetes run my services, with Longhorn for storage.",
-  },
-  {
-    icon: "deploy",
-    title: "Deploy",
-    text: "GitHub Actions builds the images, Helm packages them, and Argo CD keeps the cluster in step with Git.",
-  },
-  {
-    icon: "activity",
-    title: "Observe",
-    text: "Prometheus and Grafana show how it’s doing. Loki and Alloy collect the logs.",
-  },
-  {
-    icon: "code",
-    title: "Experiment",
-    text: "I try new tools, and practise recovery when things don’t go to plan.",
-  },
-] as const;
 ---
 
 <Layout
@@ -111,8 +89,9 @@ const practice = [
       class="me"
       src={photo}
       alt="Harish smiling, in glasses and a patterned shirt"
-      width={460}
-      height={460}
+      widths={[360, 600, 860]}
+      sizes="(max-width: 900px) clamp(168px, 46vw, 300px), clamp(300px, 32vw, 430px)"
+      quality={82}
       loading="eager"
       fetchpriority="high"
     />
@@ -227,15 +206,18 @@ const practice = [
       <h2 id="about-heading" data-rise>About me</h2>
       <div data-rise>
         <p>
-          I like understanding how things work, especially when they don’t. My
-          job sits where infrastructure, reliability, observability and
-          performance meet.
+          I’m an engineer who likes understanding how things work, especially
+          when they don’t. My interests sit at the intersection of
+          infrastructure, reliability, observability and performance.
         </p>
         <p>
-          Outside work I run my own services on a Kubernetes cluster at home.
-          It’s where I try out deployments, storage, networking and recovery,
-          and learn from the parts that don’t go to plan. I write those lessons
-          down on <a
+          Outside work, I run self-hosted services and a Kubernetes cluster in
+          my homelab. It’s a place to experiment with deployments, stateful
+          workloads, networking and recovery, and to learn from the parts that
+          don’t go to plan.
+        </p>
+        <p>
+          I write down what I learn on <a
             class="inline"
             target="_blank"
             rel="noopener noreferrer"
@@ -243,21 +225,10 @@ const practice = [
           >, so the next person has a little less figuring out to do.
         </p>
         <blockquote>
-          If it works manually, automate it. If it breaks, understand it.
+          If it works manually, automate it.<br />If it breaks, understand it.
         </blockquote>
       </div>
     </div>
-    <ul class="practice">
-      {
-        practice.map((item) => (
-          <li data-rise>
-            <Icon name={item.icon} size={26} />
-            <h3>{item.title}</h3>
-            <p>{item.text}</p>
-          </li>
-        ))
-      }
-    </ul>
   </section>
 
   <section
@@ -392,6 +363,47 @@ const practice = [
     min-height: min(44rem, calc(100svh - 72px));
     padding-block: 32px 64px;
   }
+  /* The top of the page comes in line by line, then the photo, then the panel
+     below. In plain CSS, so nothing shows up before it starts. */
+  @media (prefers-reduced-motion: no-preference) {
+    .hero-copy > *,
+    .hero :global(.me),
+    .band {
+      animation: arrive 0.75s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
+    .hero-copy > :nth-child(2) {
+      animation-delay: 0.08s;
+    }
+    .hero-copy > :nth-child(3) {
+      animation-delay: 0.16s;
+    }
+    .hero-copy > :nth-child(4) {
+      animation-delay: 0.24s;
+    }
+    .hero-copy > :nth-child(n + 5) {
+      animation-delay: 0.32s;
+    }
+    .hero :global(.me) {
+      animation-name: appear;
+      animation-duration: 1s;
+      animation-delay: 0.2s;
+    }
+    .band {
+      animation-delay: 0.45s;
+    }
+  }
+  @keyframes arrive {
+    from {
+      opacity: 0;
+      transform: translateY(26px);
+    }
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+      transform: translateY(18px) scale(0.93);
+    }
+  }
   .hero :global(.me) {
     width: clamp(300px, 32vw, 430px);
     height: auto;
@@ -480,37 +492,28 @@ const practice = [
   }
   .about {
     display: grid;
-    grid-template-columns: minmax(200px, 18.75rem) minmax(0, 1fr);
-    gap: 18px 32px;
-  }
-  .about p:first-child {
-    margin-top: 0;
-  }
-  .practice {
-    display: grid;
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-    gap: 32px;
-    margin-top: 48px;
-    padding-top: 32px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 2fr);
+    gap: 24px clamp(32px, 4vw, 56px);
+    align-items: center;
+    padding-top: clamp(40px, 5vw, 64px);
     border-top: 1px solid var(--line);
   }
-  .practice h3 {
-    margin-top: 12px;
-    font-size: 1.2rem;
-  }
-  .practice p {
-    margin-top: 6px;
-    color: var(--soft);
+  .about h2 {
+    text-align: center;
   }
   .about p {
     max-width: 62ch;
-    margin-top: 18px;
     font-size: 1.15rem;
   }
+  .about p + p {
+    margin-top: 20px;
+  }
   blockquote {
-    margin: 24px 0 0;
-    color: var(--soft);
+    margin: 28px 0 0;
+    padding-left: 20px;
+    border-left: 2px solid var(--good);
     font-size: 1.15rem;
+    font-weight: 500;
   }
   .projects {
     display: grid;
@@ -778,17 +781,17 @@ const practice = [
       margin-left: 0;
       height: calc(min(100vw - 2 * var(--gutter), 680px) * 0.936 + 52px);
     }
-    .practice {
-      grid-template-columns: repeat(2, minmax(0, 1fr));
+    .about {
+      grid-template-columns: minmax(0, 1fr);
+    }
+    .about h2 {
+      text-align: left;
     }
     .projects {
       grid-template-columns: minmax(0, 1fr);
     }
   }
   @media (max-width: 700px) {
-    .about {
-      grid-template-columns: minmax(0, 1fr);
-    }
     .career::before,
     .career::after {
       left: 8px;
@@ -815,12 +818,6 @@ const practice = [
     }
     details li span {
       grid-row: auto;
-    }
-  }
-  @media (max-width: 480px) {
-    .practice {
-      grid-template-columns: minmax(0, 1fr);
-      gap: 24px;
     }
   }
 </style>
