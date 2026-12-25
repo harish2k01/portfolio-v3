@@ -70,6 +70,7 @@ const PAINT: Record<string, Paint> = {
   fan: ["#292b2f", 0.42, 0],
   sleeve: ["#121315", 0.75, 0],
   wirered: ["#8d1420", 0.5, 0],
+  wireyellow: ["#c49a1e", 0.5, 0],
   sticker: ["#d9d9d4", 0.6, 0],
   orange: ["#d8481c", 0.5, 0],
   rubber: ["#0d0d0e", 0.85, 0],

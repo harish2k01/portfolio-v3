@@ -96,6 +96,7 @@ def build():
     board()
     drives()
     power()
+    leads()
 
 
 def board():
@@ -225,4 +226,45 @@ def power():
         x = -18.4 + i * 3.9
         box(1.0, 0.7, 1.4, "chip", (x + 0.3, DECK + 2.6, -20.5), 0.08)
         tube([(x + 0.3, DECK + 2.6, -21.2), (x + 0.6, DECK + 2.6, -22.6), (x + 5 - i, DECK + 1.4 + i * 0.25, -23.6 + i * 0.3), (0, DECK + 2.2 + i * 0.3, -20 + i * 0.4), (12, DECK + 2.4 + i * 0.3, -16.4), (20.3, DECK + 2.0 + i * 0.1, -20.4), (20.2, DECK + 1.25, -23.8 + i * 1.75)], 0.24, "wirered" if i % 2 else "sleeve", 8, 8)
-        tube([(x - 0.4, DECK + 4.2, -20.2), (x - 0.4, DECK + 4.6, -21.6), (x + 1.4, DECK + 5.0, -22.4), (x + 3.4, DECK + 4.6, -21.6)], 0.2, "sleeve", 8, 8)
+    # Power for the drives: one flat lead that hops from plug to plug.
+    for k, tone in enumerate(("wireyellow", "sleeve", "wirered", "sleeve")):
+        h = DECK + 6.9 + k * 0.4
+        near = -6.4
+        tube([(-5.7, h - 0.5, -28.4 + k * 0.1), (-3.6, h - 0.4, -28.2), (-2.9, h, -25.4), (-3.6, h, -23.2), (near + 0.6, h, -22.8), (near, h, -21.0)], 0.17, tone, 8, 8)
+        for i in range(3):
+            a, b = near - i * 3.9, near - (i + 1) * 3.9
+            tube([(a, h, -21.0), (a - 0.1, h, -22.5), (a - 0.9, h - 0.25, -23.5), (b + 0.9, h - 0.25, -23.5), (b + 0.1, h, -22.5), (b, h, -21.0)], 0.17, tone, 8, 8)
+    for i in range(4):
+        box(0.95, 2.1, 1.5, "chip", (-6.4 - i * 3.9, DECK + 7.5, -20.7), 0.08)
+    box(0.5, 2.2, 1.6, "chip", (-5.6, DECK + 7.0, -28.3), 0.08)
+
+
+def leads():
+    """What joins the front panel and the case fans to the board."""
+    floor, top, edge = DECK - 0.28, DECK + 0.8, -17.75
+    # Behind the panel: the switch, and a small board that holds the sockets.
+    cyl(0.92, 1.5, "chip", (16.4, 5.4, -1.0), seg=32, edge=0.06)
+    box(3.0, 4.2, 0.16, "pcbblack", (16.4, -0.5, -2.05), 0.02)
+    box(1.9, 0.9, 0.7, "chip", (16.4, -1.4, -2.4), 0.06)
+    for i in range(3):
+        cyl(0.24, 0.6, "chip", (15.6 + i * 0.8, 3.4, -0.45), seg=20, edge=0.04)
+    # USB: one thick lead with a blue plug.
+    box(2.2, 0.75, 0.75, "usb", (15.4, top + 0.38, edge), 0.06)
+    box(1.9, 0.6, 0.9, "chip", (15.4, top + 0.42, edge + 0.7), 0.08)
+    tube([(16.4, -1.4, -2.6), (16.4, -1.5, -4.4), (17.4, -4.0, -5.0), (18.4, floor + 0.8, -5.6), (18.6, floor + 0.36, -8.4), (17.4, floor + 0.36, -11.8), (15.6, floor + 0.4, -13.8), (15.4, top + 0.42, -15.2), (15.4, top + 0.42, edge + 0.9)], 0.34, "sleeve", 12, 10)
+    # Switch and lights: thin coloured pairs, gathered on the way down.
+    box(2.5, 0.5, 0.62, "chip", (11.7, top + 0.25, edge), 0.04)
+    ends = [(16.1, 5.4, -1.7), (16.7, 5.4, -1.7), *[(15.6 + i * 0.8 + e * 0.1, 3.4, -0.7) for i in range(3) for e in (-1, 1)]]
+    for k, (tone, (x, y, z)) in enumerate(zip(("wirered", "ink", "wireyellow", "ink", "usb", "ink", "orange", "ink"), ends)):
+        a = k * math.tau / 8
+        c, d = math.cos(a) * 0.24, math.sin(a) * 0.24
+        tube([(x, y, z), (x, y, -2.8 - (k % 3) * 0.2), (14.2 + c, 2.6 + d, -3.4), (13.9 + c, -2.5, -3.5 + d), (13.6 + c, floor + 1.2, -4.0 + d), (13.0 + c, floor + 0.36 + d, -6.6), (12.2 + d, floor + 0.36 + c, -10.0), (11.7 + c, floor + 0.36 + d, -13.6), (10.7 + k * 0.285, top + 0.5, -15.6), (10.7 + k * 0.285, top + 0.25, edge + 0.3)], 0.095, tone, 6, 8)
+    cyl(0.4, 0.22, "chip", (13.9, -2.5, -3.5), "y", 20, edge=0.03)
+    cyl(0.4, 0.22, "chip", (12.25, floor + 0.36, -10.0), "z", 20, edge=0.03)
+    # Fans.
+    for x, way in ((-7.9, [(-6.0, -4.1), (0, -4.2), (0.6, -8.5), (-1.7, -12.5)]), (6.9, [(8.6, -4.6), (9.4, -8.5), (9.3, -12.5)])):
+        plug = way[-1][0]
+        box(0.8, 0.6, 0.6, "chip", (plug, top + 0.3, edge), 0.04)
+        for k in range(3):
+            o = (k - 1) * 0.2
+            tube([(x, -5.2 + o, -3.1), (x + 0.4, -6.4 + o, -4.1 + o), *[(a + (o if a > 0.5 or b < -8 else 0), floor + 0.15, b + (o if b > -8 else 0)) for a, b in way], (plug + o, top + 0.5, -15.8), (plug + o, top + 0.32, edge + 0.2)], 0.1, "sleeve", 6, 8)
