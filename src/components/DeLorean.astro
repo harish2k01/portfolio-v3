@@ -84,19 +84,6 @@ import night from "../assets/stills/car-night.webp";
   /** It rests in a hidden tab, during the film and while it is out of sight. */
   const keepGoing = () =>
     car?.run(seen && !document.hidden && !stop && !("aside" in corner.dataset));
-  /** On phones it waits at the end of the page, so there is no hurry. */
-  const near = () =>
-    new Promise<void>((done) => {
-      const watch = new IntersectionObserver(
-        (entries) => {
-          if (!entries.some((entry) => entry.isIntersecting)) return;
-          watch.disconnect();
-          done();
-        },
-        { rootMargin: "700px 0px" },
-      );
-      watch.observe(corner);
-    });
   /** The way it was facing on the page before. */
   function leftAt(): number | undefined {
     try {
@@ -113,7 +100,9 @@ import night from "../assets/stills/car-night.webp";
       );
       for (let i = 0; rack && i < 40 && !("built" in rack.dataset); i++)
         await new Promise((done) => setTimeout(done, 250));
-      if (matchMedia("(pointer: coarse)").matches) await near();
+      // Phones first finish bringing the page in.
+      if (matchMedia("(pointer: coarse)").matches)
+        await new Promise((done) => setTimeout(done, 1200));
       const { cornerCar } = await again(() => import("../scripts/car/corner"));
       await fontsReady('700 40px "Geist Variable"');
       car = await cornerCar(canvas, reduced.matches, leftAt());
@@ -522,26 +511,27 @@ import night from "../assets/stills/car-night.webp";
     background: #070a12aa;
     color: #fff;
   }
-  /* Phones and tablets have no spare corner. There it waits at the end of the
-     page. */
+  /* The versions with their pictures may be taller than a phone on its side. */
   @media (max-width: 760px), (pointer: coarse) {
+    .where {
+      max-height: calc(100svh - 190px);
+      overflow-y: auto;
+      overscroll-behavior: contain;
+    }
+  }
+  /* A phone keeps it in the corner too, small enough to read around. */
+  @media (max-width: 760px), (max-height: 500px) and (pointer: coarse) {
     .corner {
-      position: relative;
-      inset: auto;
-      display: flex;
-      justify-content: center;
-      padding: 8px 0 max(28px, env(safe-area-inset-bottom));
+      right: max(4px, env(safe-area-inset-right));
+      bottom: max(8px, env(safe-area-inset-bottom));
     }
     .corner > button {
-      width: 232px;
-      height: 136px;
-    }
-    .corner > button span {
-      opacity: 1;
-      transform: translate(-50%, 0);
+      width: 124px;
+      height: 73px;
     }
     .where {
-      right: calc(50% - 134px);
+      right: 8px;
+      max-height: calc(100svh - 160px);
     }
   }
 </style>
