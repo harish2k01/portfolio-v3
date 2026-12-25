@@ -94,18 +94,27 @@ const nav = [
             "#0e0f11";
         }
       } catch {}
-      // Heavy work waits until the page has finished sliding in. Browsers
-      // without page transitions get a simple entrance instead.
+      // Blocks further down stay hidden until the script below shows them one
+      // by one. Should it never arrive, they simply appear.
+      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
+        document.documentElement.classList.add("rises");
+        setTimeout(function () {
+          document.documentElement.classList.remove("rises");
+        }, 4000);
+      }
+      // Heavy work waits until the page has come in after a page change.
       window.pageArrived = new Promise(function (done) {
-        if (!("onpagereveal" in window)) {
-          document.documentElement.classList.add("enters");
-          return done();
-        }
+        if (!("onpagereveal" in window)) return done();
         setTimeout(done, 1500);
         addEventListener("pagereveal", function (event) {
-          var slide = event.viewTransition;
-          if (slide) slide.finished.then(done, done);
-          else done();
+          var change = event.viewTransition;
+          if (!change) return done();
+          var soon = function () {
+            setTimeout(done, 500);
+          };
+          change.finished.then(soon, soon);
+          // A browser may skip the animation, which is no error.
+          change.ready.catch(function () {});
         });
       });
     </script>
@@ -336,17 +345,17 @@ const nav = [
           return;
         }
         const from = {
-          left: "translateX(-72px)",
-          right: "translateX(72px)",
-          grow: "scale(.9)",
+          left: "translateX(-48px)",
+          right: "translateX(48px)",
+          grow: "scale(.95)",
         }[element.dataset.rise ?? ""];
         const animation = element.animate(
           [
-            { opacity: 0, transform: from ?? "translateY(56px)" },
+            { opacity: 0, transform: from ?? "translateY(32px)" },
             { opacity: 1, transform: "none" },
           ],
           {
-            duration: 950,
+            duration: 800,
             delay,
             easing: "cubic-bezier(.25,.7,.3,1)",
             fill: "backwards",
@@ -365,7 +374,7 @@ const nav = [
             show(
               entry.target as HTMLElement,
               true,
-              Math.min(index++ * 120, 480),
+              Math.min(index++ * 80, 560),
             );
           }
         },
@@ -382,13 +391,14 @@ const nav = [
             element.dataset.reveal = "pending";
             reveals.observe(element);
           });
+      document.documentElement.classList.remove("rises");
       // The end of the page cannot scroll any higher, so all of it shows.
       function showEnd() {
         if (!pending.size || !atPageEnd()) return;
         let index = 0;
         for (const element of [...pending])
           if (element.getBoundingClientRect().top < innerHeight)
-            show(element, true, index++ * 120);
+            show(element, true, Math.min(index++ * 80, 560));
       }
       addEventListener("scroll", showEnd, { passive: true });
       addEventListener("load", showEnd);

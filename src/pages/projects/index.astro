@@ -1,11 +1,6 @@
 ---
 import Layout from "../../layouts/Layout.astro";
-import {
-  projects,
-  otherProjects,
-  taggedProjects,
-  lastChanged,
-} from "../../data/projects";
+import { projects, otherProjects, taggedProjects } from "../../data/projects";
 const outside = (list: typeof otherProjects | typeof taggedProjects) =>
   list.map((p) => ({ ...p, href: p.repo }));
 const stories = (group: string) =>
@@ -38,11 +33,11 @@ const groups = [
   cardAlt="Projects by Harish Thangadurai"
 >
   <div class="container archive">
-    <h1>Projects</h1>
+    <h1 data-come>Projects</h1>
     {
       groups.map((group) => (
         <section aria-label={group.name}>
-          <h2>{group.name}</h2>
+          <h2 data-rise>{group.name}</h2>
           <ul>
             {group.items.map((project) => {
               const out = project.href.startsWith("http");
@@ -57,7 +52,6 @@ const groups = [
                     <p>{project.description}</p>
                     <span>{project.tags.join(", ")}</span>
                     <em>{out ? "Code on GitHub" : "Read more"}</em>
-                    <time>{lastChanged(project.repo)}</time>
                   </a>
                 </li>
               );
@@ -122,8 +116,7 @@ const groups = [
     grid-column: 1;
     max-width: 62ch;
   }
-  p,
-  time {
+  p {
     color: var(--soft);
   }
   em {
@@ -136,16 +129,12 @@ const groups = [
   a:hover em {
     text-decoration-color: currentColor;
   }
-  time {
-    grid-area: 2 / 2;
-  }
   @media (max-width: 760px) {
     section,
     a {
       grid-template-columns: minmax(0, 1fr);
     }
-    em,
-    time {
+    em {
       grid-area: auto;
     }
   }

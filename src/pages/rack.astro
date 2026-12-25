@@ -44,14 +44,14 @@ const practice = [
     </div>
     <div class="side" data-clear>
       <header>
-        <h1>Olympus, my homelab</h1>
-        <p class="live" data-live>
+        <h1 data-come style="--at: 1">Olympus, my homelab</h1>
+        <p class="live" data-live data-come style="--at: 2">
           <span role="status">Checking on the cluster…</span>
         </p>
       </header>
       <section data-view="machines" aria-label="Machines">
         <ul class="roster" data-roster></ul>
-        <div class="more" data-more>
+        <div class="more" data-more data-rise>
           <p>
             Olympus is my cluster. How it’s built, and why, is written down in
             its handbook.
@@ -90,7 +90,7 @@ const practice = [
   <ShipIt />
 
   <section class="container practice" aria-labelledby="practice-heading">
-    <h2 id="practice-heading">What I use it for</h2>
+    <h2 id="practice-heading" data-rise>What I use it for</h2>
     <ul>
       {
         practice.map((item) => (
@@ -177,6 +177,11 @@ const practice = [
     item.append(button);
     return item;
   }
+  // The machines come in one after the other. The live readings redraw the list
+  // on the way, so each row carries on from where it was.
+  const opened = performance.now();
+  roster.dataset.first = "";
+  setTimeout(() => delete roster.dataset.first, 1800);
   function drawRoster() {
     const rank = (x: Machine) =>
       x.role === "Control plane"
@@ -194,7 +199,10 @@ const practice = [
     const focused = roster.contains(document.activeElement)
       ? (document.activeElement as HTMLElement).dataset.name
       : null;
-    roster.replaceChildren(...[...boxes, ...fixtures].map(row));
+    const rows = [...boxes, ...fixtures].map(row);
+    rows.forEach((item, i) => item.style.setProperty("--at", String(i)));
+    roster.style.setProperty("--since", `${performance.now() - opened}ms`);
+    roster.replaceChildren(...rows);
     if (focused)
       roster
         .querySelector<HTMLElement>(`[data-name="${focused}"]`)
@@ -484,6 +492,14 @@ const practice = [
   }
   .soft {
     color: var(--soft);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    .roster[data-first] :global(li) {
+      --from: translateX(32px);
+      animation: block-in 0.7s
+        calc(0.24s + var(--at) * 0.06s - var(--since, 0s))
+        cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+    }
   }
   .roster :global(button) {
     display: flex;
