@@ -162,11 +162,11 @@ test("the 3D engine is lazy, scripts stay in budget, and nothing internal is pub
     );
     assert.equal(
       attrs(tracker, "data-website-id")[0],
-      "674d53a6-4ee7-4806-add2-b53dd17d2f6c",
+      "1067d905-ee20-4d25-9d65-87bf6631c797",
     );
     assert.equal(
       attrs(tracker, "data-domains")[0],
-      "harish2k01.xyz",
+      "harish2k01.xyz,www.harish2k01.xyz",
       "Local previews must not send pageviews",
     );
     assert.match(tracker, /\sdefer(?:\s|>|=)/);
@@ -202,4 +202,9 @@ test("robots and sitemap use the same deployment origin", async () => {
   assert.ok(robots.includes(new URL("/sitemap.xml", origin).href));
   assert.equal((sitemap.match(/<loc>/g) || []).length, 8);
   assert.ok(!sitemap.includes("/404"));
+});
+
+test("redirects stay on the address the visitor used", async () => {
+  const config = await readFile(new URL("../nginx.conf", import.meta.url));
+  assert.match(String(config), /^\s*absolute_redirect off;$/m);
 });
