@@ -5,7 +5,8 @@
 // Two files for each: `.bin` holds the finished pictures, fetched one by one
 // when it comes to rest. `.turn.bin` holds small ones and how far away
 // everything in them is, so it can also be shown from in between.
-// TURN=1 only makes those again, from the finished pictures there are.
+// TURN=1 only makes those again, from the finished pictures there are, and
+// looks again which lamps can be seen.
 // It uses a local Chrome and its graphics card. Set CHROME_PATH or SITE if
 // yours are somewhere else.
 import { spawn } from "node:child_process";
@@ -224,6 +225,33 @@ async function shoot(what, night) {
   );
 }
 
+/** Looks again which lamps can be seen, and keeps the pictures. */
+async function lamps(what, night) {
+  if (what === "car") return;
+  const name = `${what}-${night ? "night" : "day"}`;
+  const { head, pictures } = await finished(name);
+  const { run, close } = await studio(night, what);
+  let was = 0,
+    now = 0;
+  for (let i = 0; i < head.count; i++) {
+    const leds = await run(
+      `return studio.lamp("${what}", ${(i / head.count) * Math.PI * 2})`,
+    );
+    was += head.shots[i].leds.length;
+    now += leds.length;
+    head.shots[i].leds = leds;
+  }
+  await close();
+  const text = Buffer.from(JSON.stringify(head)),
+    size = Buffer.alloc(4);
+  size.writeUInt32LE(text.length);
+  await fs.writeFile(
+    path.join(out, `${name}.bin`),
+    Buffer.concat([size, text, ...pictures]),
+  );
+  console.log(`${name}: ${now} lamps in sight, were ${was}`);
+}
+
 /** Reads a file made by shoot(). */
 async function finished(name) {
   const file = await fs.readFile(path.join(out, `${name}.bin`)),
@@ -350,7 +378,7 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await Promise.all(
     Array.from({ length: 4 }, async () => {
       for (let job; (job = jobs.shift()); ) {
-        if (!process.env.TURN) await shoot(...job);
+        await (process.env.TURN ? lamps : shoot)(...job);
         await thin(...job);
       }
     }),

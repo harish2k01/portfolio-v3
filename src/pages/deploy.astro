@@ -71,7 +71,9 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
     </div>
 
     <div class="terminal">
-      <p class="bar" aria-hidden="true">harish@olympus</p>
+      <p class="bar" aria-hidden="true">
+        <span class="lights"><i></i><i></i><i></i></span>harish@olympus
+      </p>
       <div data-log role="log" aria-label="Terminal" tabindex="0"></div>
     </div>
     <p class="aside">
@@ -495,6 +497,12 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
   listPods();
   new ResizeObserver(drawWires).observe(scene);
   void document.fonts.ready.then(drawWires);
+  // The wires need everything to stand where it belongs.
+  void Promise.allSettled(
+    [$("[data-git]"), $("[data-argo]"), list]
+      .flatMap((stop) => stop.getAnimations())
+      .map((animation) => animation.finished),
+  ).then(drawWires);
   void fetchRack().then((next) => {
     if (!next) return;
     rack = next;
@@ -765,10 +773,33 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
     font: 500 0.92rem/1.7 var(--mono);
   }
   .bar {
+    position: relative;
     padding: 9px 20px;
     border-bottom: 1px solid #26282c;
-    color: #8c939a;
+    background: #1d1f23;
+    color: #a3a9b0;
     font-size: 0.85rem;
+    text-align: center;
+  }
+  /* Only for show: there is nothing here to close. */
+  .lights {
+    position: absolute;
+    inset: 0 auto 0 18px;
+    display: flex;
+    gap: 8px;
+    align-items: center;
+  }
+  .lights i {
+    width: 12px;
+    height: 12px;
+    border-radius: 50%;
+    background: #ff5f57;
+  }
+  .lights i:nth-child(2) {
+    background: #febc2e;
+  }
+  .lights i:nth-child(3) {
+    background: #28c840;
   }
   .terminal > div {
     height: clamp(280px, 38vh, 420px);
@@ -810,7 +841,88 @@ const workers = lastKnown.machines.filter((m) => m.role === "Worker");
   .aside a {
     color: var(--ink);
   }
+  /* Every part comes in its own way: the words rise, the buttons pop up one
+     after the other, a change comes from Git on the left and ends at the
+     machines on the right. The wires connect them last. */
+  @media (prefers-reduced-motion: no-preference) {
+    header > *,
+    .acts button,
+    .stop,
+    .machines,
+    .story,
+    .wires,
+    .terminal,
+    .aside {
+      animation: come 0.7s cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+      --from: translateY(24px);
+    }
+    header > :nth-child(2) {
+      animation-delay: 0.08s;
+    }
+    .acts button {
+      animation-duration: 0.45s;
+      animation-timing-function: cubic-bezier(0.2, 1.3, 0.4, 1);
+      animation-delay: calc(0.2s + var(--nth) * 0.055s);
+      --from: scale(0.8);
+    }
+    .acts button:nth-child(1) {
+      --nth: 0;
+    }
+    .acts button:nth-child(2) {
+      --nth: 1;
+    }
+    .acts button:nth-child(3) {
+      --nth: 2;
+    }
+    .acts button:nth-child(4) {
+      --nth: 3;
+    }
+    .acts button:nth-child(5) {
+      --nth: 4;
+    }
+    .acts button:nth-child(6) {
+      --nth: 5;
+    }
+    .git {
+      animation-delay: 0.4s;
+      --from: translateX(-48px);
+    }
+    .argo {
+      animation-delay: 0.55s;
+      --from: scale(0.7);
+    }
+    .machines {
+      animation-delay: 0.7s;
+      --from: translateX(48px);
+    }
+    .wires {
+      animation-delay: 1.45s;
+      --from: none;
+    }
+    .story {
+      animation-delay: 0.95s;
+      --from: none;
+    }
+    .terminal {
+      animation-delay: 0.85s;
+      --from: translateY(56px);
+    }
+    .aside {
+      animation-delay: 1.1s;
+    }
+  }
+  @keyframes come {
+    from {
+      opacity: 0;
+      transform: var(--from);
+    }
+  }
   @media (max-width: 820px) {
+    /* No room at the sides. */
+    .git,
+    .machines {
+      --from: translateY(24px);
+    }
     .page {
       padding-top: 16px;
     }

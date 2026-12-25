@@ -22,8 +22,8 @@ npm run preview   # preview the production build
 
 ## What's included
 
-- **Home**: name and intro beside the 3D rack, about, four projects with diagrams, a two-sided experience line, skills, the latest three blog articles, and contact.
-- **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch. Below it: a short animation of an update, what the homelab is for, and a link to the Olympus Handbook (`docs.harish2k01.in`).
+- **Home**: photo, name and intro, the live 3D rack with a word on the cluster behind it, four projects with diagrams, a two-sided experience line, about, skills, the latest three blog articles, and contact.
+- **Homelab** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch. Below it: a short animation of an update, what the homelab is for, and a link to the Olympus Handbook (`docs.harish2k01.in`).
 - **GitOps** (`/deploy/`): how the cluster is updated, as a simulation. A release, a broken one, more copies, a change by hand, a deleted pod or a pulled plug travels from Git through Argo CD to the machines. It runs in the browser and never touches the real cluster. A link such as `/deploy/#broken` starts an action.
 - **DeLorean**: turns in the corner of every page, or at the end of it on phones and tablets, and drives to an older version of this site. The drive is a short film, fetched only when the menu opens. Destinations are in `src/data/versions.ts`.
 - **Projects**: four project stories with diagrams, and an archive.

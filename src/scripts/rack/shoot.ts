@@ -3,11 +3,13 @@
 // instead of drawing the 3D model themselves. scripts/shoot.mjs runs it.
 import {
   Color,
+  InstancedMesh,
+  Mesh,
   Raycaster,
   Vector2,
   Vector3,
-  type Mesh,
   type MeshStandardMaterial,
+  type Intersection,
   type Object3D,
 } from "three";
 import { lastKnown } from "../../lib/rack";
@@ -80,6 +82,22 @@ export async function openStudio(night: boolean) {
     const hit = first(own);
     return { x, y, clear: !hit || hit.distance > far - slack };
   }
+  /** Whether a lamp can be seen past the real shapes. Machines answer to a
+      finger as plain boxes, and lamps on the back would shine through those. */
+  function shines(lamp: Mesh, centre: Vector3) {
+    const far = centre.distanceTo(camera.position) - 0.35,
+      hits: Intersection[] = [];
+    at.copy(centre).project(camera);
+    ray.setFromCamera(spot.set(at.x, at.y), camera);
+    for (const part of pool)
+      part.traverse((o) => {
+        if (!(o instanceof Mesh) || o === lamp || o.userData.reach) return;
+        if (o === studio.pane || o === studio.over || !seen(o)) return;
+        const kind = o instanceof InstancedMesh ? InstancedMesh : Mesh;
+        kind.prototype.raycast.call(o, ray, hits);
+      });
+    return !hits.some(({ distance }) => distance < far);
+  }
   const round = (n: number) => Math.round(n * 1e4) / 1e4;
   function develop() {
     studio.restart();
@@ -95,9 +113,8 @@ export async function openStudio(night: boolean) {
       mesh.geometry.computeBoundingSphere();
       const ball = mesh.geometry.boundingSphere!,
         centre = mesh.localToWorld(ball.center.clone());
-      // Machines answer to a finger as plain boxes, so allow for the handles.
-      const p = look(centre, mesh, 4.2);
-      if (!p.clear) return;
+      if (!shines(mesh, centre)) return;
+      const p = look(centre, mesh);
       const edge = centre
         .clone()
         .add(new Vector3(ball.radius, 0, 0).applyQuaternion(camera.quaternion))
@@ -224,6 +241,16 @@ export async function openStudio(night: boolean) {
         src: picture(),
         shot: describe(false, studio.glow, [15.3, 7.09]),
       };
+    },
+    /** Only which lamps can be seen, and where. */
+    lamp(what: string, angle: number) {
+      const whole = what === "rack";
+      model.select(whole ? null : what);
+      pool = whole ? studio.root.children : [studio.units.get(what).pivot];
+      if (whole) studio.turn.rack = studio.turn.rackAt = angle;
+      else studio.turn.unit = studio.turn.unitAt = angle;
+      settle();
+      return describe(true, studio.glow, [15.3, 7.09]).leds;
     },
     /** One machine by itself, turned by `angle`. */
     machine(name: string, angle: number) {

@@ -61,7 +61,7 @@ def build():
     grill = [rrect(-7.2 + i * 0.4, 0.85, 0.24, 0.75, 0.08, 2) for i in range(15)]
     sheet = plate(rrect(0, -0.12, 17.5, 3.2, 0.15), [*b.holes, *grill], 0.12, "metal", edge=0.03)
     place(sheet, face)
-    for sx, sy in ((-8.2, 0.9), (8.2, 0.9), (1.6, 0.95), (7.9, -1.3)):
+    for sx, sy in ((-8.2, 0.9), (8.2, 0.9), (-0.6, 0.95), (7.9, -1.3)):
         screw(sx, sy, -17.08, (0, math.pi, 0))
     cyl(0.42, 0.5, "chip", (-3.1, 0.75, -17.3), seg=28, edge=0.06)
 

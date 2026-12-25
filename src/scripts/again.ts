@@ -11,7 +11,8 @@ export async function again<T>(get: () => Promise<T>): Promise<T> {
 /** A download that also counts an error page as a failure. */
 export const fetchAgain = (url: string) =>
   again(async () => {
-    const reply = await fetch(url);
+    // A connection that went quiet must not keep the page waiting for ever.
+    const reply = await fetch(url, { signal: AbortSignal.timeout?.(90_000) });
     if (!reply.ok) throw new Error(`${reply.status} ${url}`);
     return reply;
   });

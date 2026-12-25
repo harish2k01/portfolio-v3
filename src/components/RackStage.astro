@@ -5,11 +5,13 @@ import night from "../assets/spin/rack-night.webp";
 import { outline } from "../lib/outline";
 interface Props {
   open?: boolean;
+  /** Further down a page: loads when the reader gets near. */
+  later?: boolean;
 }
-const { open = false } = Astro.props;
+const { open = false, later = false } = Astro.props;
 ---
 
-<div class="rack-stage" data-rack>
+<div class="rack-stage" data-rack data-later={later || undefined}>
   {
     [
       { src: day, of: "for-day" },
@@ -99,6 +101,19 @@ const { open = false } = Astro.props;
   :global(html:not([data-theme="night"])) [data-ready="flat"] .for-day {
     display: block;
   }
+  /* Nor does it have to stay a drawing when the 3D version takes long. */
+  :global([data-theme="night"]) [data-slow]:not([data-ready]) .for-night,
+  :global(html:not([data-theme="night"]))
+    [data-slow]:not([data-ready])
+    .for-day {
+    display: block;
+    animation: appear 0.7s backwards;
+  }
+  @keyframes appear {
+    from {
+      opacity: 0;
+    }
+  }
   .bar {
     display: contents;
   }
@@ -142,10 +157,10 @@ const { open = false } = Astro.props;
       opacity: 0.35;
     }
   }
-  [data-ready] .plan {
+  :is([data-ready], [data-slow]) .plan {
     opacity: 0;
   }
-  [data-ready] .plan path {
+  :is([data-ready], [data-slow]) .plan path {
     animation-play-state: paused;
   }
   .by-night,
