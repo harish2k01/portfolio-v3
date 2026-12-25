@@ -20,7 +20,7 @@ import {
 import { loadCar, groundShadow, roll, studio } from "./car";
 
 /** Where it starts turning. The still picture in the page shows it like this. */
-const START = -2.45;
+export const START = -2.45;
 
 export async function cornerCar(
   canvas: HTMLCanvasElement,
@@ -152,9 +152,10 @@ export async function cornerCar(
   }).observe(canvas);
   return {
     /** The car as it stands now, for the next page to start from. */
-    still() {
+    still(type = "image/webp", at = angle) {
+      angle = at;
       draw();
-      return { angle, src: canvas.toDataURL("image/webp", 0.9) };
+      return { angle, src: canvas.toDataURL(type, 0.9) };
     },
     night(on: boolean) {
       dark = on;

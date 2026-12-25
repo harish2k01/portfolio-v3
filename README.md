@@ -25,7 +25,7 @@ npm run preview   # preview the production build
 - **Home**: name and intro beside the 3D rack, about, four projects with diagrams, a two-sided experience line, skills, the latest three blog articles, and contact.
 - **Rack** (`/rack/`): the homelab in 3D, drawn from live data. Every machine comes out of the rack, can be turned around, and shows its readings. The Raspberry Pi and the phone share a shelf, which slides out first. A machine that is down loses its lights, also at its port on the switch. Below it: a short animation of an update, what the homelab is for, and a link to the Olympus Handbook (`docs.harish2k01.in`).
 - **GitOps** (`/deploy/`): how the cluster is updated, as a simulation. A release, a broken one, more copies, a change by hand, a deleted pod or a pulled plug travels from Git through Argo CD to the machines. It runs in the browser and never touches the real cluster. A link such as `/deploy/#broken` starts an action.
-- **DeLorean**: turns in the corner of every page and drives to an older version of this site. The drive is a short film, fetched only when the menu opens. Destinations are in `src/data/versions.ts`.
+- **DeLorean**: turns in the corner of every page, or at the end of it on phones and tablets, and drives to an older version of this site. The drive is a short film, fetched only when the menu opens. Destinations are in `src/data/versions.ts`.
 - **Projects**: four project stories with diagrams, and an archive.
 - Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, a link preview picture for every page (`npm run asset:og` after a build), structured data, sitemap, robots.txt and a real 404 page.
 
@@ -75,7 +75,9 @@ Everything is modelled in code, without downloaded models.
 - **DeLorean film** (`models/fire.py`, `flames.py`, `film.py`): simulates the fire, films it, then renders the drive. `encode.py` joins the frames. The finished films are in `src/assets/film/`.
 - **DeLorean** (`src/scripts/car/`): never stands still, so its shading is worked out ahead of time and stored in `shade.bin`. After changing the model, run `bake.ts` as described at the top of that file, or the shading will not line up.
 - While the 3D version loads, a line drawing (`src/lib/outline.ts`) is shown from the same viewpoint; then the machines arrive one by one. If the camera or the cabinet changes, change the drawing too.
-- Without WebGL, or when a phone takes the graphics memory back, the pictures in `src/assets/rack*.webp` are shown and every control still works. With reduced motion, nothing moves by itself.
+- **Phones and tablets** show pictures instead of drawing the model: the rack from 72 sides, every machine from 48 and the DeLorean from 72, by day and by night. `src/scripts/reel.ts` loads them and `src/scripts/rack/spin.ts` puts the live lights, screens and data on top. So the rack is as sharp as on a laptop, and the phone stays cool. The same version takes over on a computer without WebGL, or when a browser takes the graphics memory back.
+- **After changing the rack, a machine or the DeLorean**, take the pictures again: `npm run dev` in one terminal and `npm run asset:spin` in another. It needs Chrome and a graphics card, and takes about ten minutes. `npm run asset:spin -- day rack` does only one set. The pictures always hold the machines there are now: until they are taken again, a new node only shows up in the list on phones.
+- With reduced motion, nothing moves by itself.
 
 ## Edit the content
 

@@ -680,13 +680,17 @@ const practice = [
     .left {
       display: contents;
     }
+    /* As wide as the pictures, with room for the words below them. */
     .stage {
-      height: min(108vw, 62svh);
-      min-height: 380px;
+      height: calc(min(100vw, 680px) * 0.936 + 52px);
+      min-height: 0;
       margin-inline: calc(var(--gutter) * -1);
     }
     .side {
-      padding-top: 0;
+      padding-top: 12px;
+    }
+    h1 {
+      font-size: clamp(2rem, 9vw, 2.6rem);
     }
   }
   /* A phone held sideways: the whole rack has to fit above the fold. */

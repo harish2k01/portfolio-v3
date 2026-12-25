@@ -3,8 +3,8 @@ import { Image } from "astro:assets";
 import { versions } from "../data/versions";
 import wide from "../assets/film/wide.mp4";
 import tall from "../assets/film/tall.mp4";
-import day from "../assets/car.webp";
-import night from "../assets/car-night.webp";
+import day from "../assets/spin/car-day.webp";
+import night from "../assets/spin/car-night.webp";
 ---
 
 <div class="corner" data-corner>
@@ -72,7 +72,10 @@ import night from "../assets/car-night.webp";
   const trip = document.querySelector<HTMLElement>(".trip")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let car: Awaited<
-    ReturnType<typeof import("../scripts/car/corner").cornerCar>
+    ReturnType<
+      | typeof import("../scripts/car/corner").cornerCar
+      | typeof import("../scripts/car/pictures").carPictures
+    >
   > | null = null;
   const film = trip.querySelector("video")!;
   const speed = trip.querySelector("b")!;
@@ -97,9 +100,11 @@ import night from "../assets/car-night.webp";
       const rack = document.querySelector<HTMLElement>("[data-rack]");
       for (let i = 0; rack && i < 40 && !("built" in rack.dataset); i++)
         await new Promise((done) => setTimeout(done, 250));
-      const { cornerCar } = await again(() => import("../scripts/car/corner"));
+      const make = matchMedia("(pointer: coarse)").matches
+        ? (await again(() => import("../scripts/car/pictures"))).carPictures
+        : (await again(() => import("../scripts/car/corner"))).cornerCar;
       await document.fonts.load('700 40px "Geist Variable"');
-      car = await cornerCar(canvas, reduced.matches, leftAt());
+      car = await make(canvas, reduced.matches, leftAt());
       corner.dataset.ready = "";
       const night = () =>
         car!.night(document.documentElement.dataset.theme === "night");
@@ -193,25 +198,7 @@ import night from "../assets/car-night.webp";
   document.addEventListener("click", (event) => {
     if (opened && !corner.contains(event.target as Node)) toggle(false);
   });
-  // On a phone it pulls over while the visitor scrolls down, and comes back
-  // when they scroll up or reach the end, so it never sits on what they read.
-  let lastY = scrollY;
-  const small = matchMedia("(max-width: 760px)");
-  const park = () => {
-    const end = innerHeight + scrollY > document.body.scrollHeight - 60;
-    const down = scrollY > lastY + 4,
-      up = scrollY < lastY - 4;
-    if (!small.matches) return;
-    if (end || (up && !corner.dataset.shy))
-      corner.removeAttribute("data-aside");
-    else if (down && !opened) corner.dataset.aside = "";
-    if (up || down) lastY = scrollY;
-  };
-  // These pages have buttons or readings where the car would stand.
-  if (["/deploy/", "/rack/"].includes(location.pathname)) {
-    corner.dataset.shy = "1";
-    if (small.matches) corner.dataset.aside = "";
-  }
+  const small = matchMedia("(max-width: 760px), (pointer: coarse)");
   // On larger screens it steps aside only when it would cover the readings.
   const readings = document.querySelector("[data-clear]");
   if (readings) {
@@ -229,7 +216,6 @@ import night from "../assets/car-night.webp";
     addEventListener("resize", makeRoom);
     addEventListener("scroll", makeRoom, { passive: true });
   }
-  addEventListener("scroll", park, { passive: true });
   addEventListener("keydown", (event) => {
     if (event.key !== "Escape") return;
     if (stop) back();
@@ -336,12 +322,6 @@ import night from "../assets/car-night.webp";
   }
   .corner[data-aside] {
     translate: 68% 0;
-  }
-  @media (max-width: 760px) {
-    .corner > button {
-      width: 172px;
-      height: 101px;
-    }
   }
   .corner canvas,
   .corner > button :global(img) {
@@ -526,10 +506,26 @@ import night from "../assets/car-night.webp";
     background: #070a12aa;
     color: #fff;
   }
-  @media (max-width: 700px) {
+  /* Phones and tablets have no spare corner. There it waits at the end of the
+     page. */
+  @media (max-width: 760px), (pointer: coarse) {
+    .corner {
+      position: relative;
+      inset: auto;
+      display: flex;
+      justify-content: center;
+      padding: 8px 0 max(28px, env(safe-area-inset-bottom));
+    }
     .corner > button {
-      width: 150px;
-      height: 88px;
+      width: 232px;
+      height: 136px;
+    }
+    .corner > button span {
+      opacity: 1;
+      transform: translate(-50%, 0);
+    }
+    .where {
+      right: calc(50% - 134px);
     }
   }
 </style>
