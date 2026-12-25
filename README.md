@@ -29,7 +29,7 @@ npm run preview   # preview the production build
 - **Projects**: four project stories with diagrams, and an archive.
 - Mobile navigation, skip link, focus styles, reduced-motion versions, print styles, a link preview picture for every page (`npm run asset:og` after a build), structured data, sitemap, robots.txt and a real 404 page.
 
-Fonts are bundled. The only external script is a deferred Umami tracker from `umami.harish2k01.xyz`, limited to `harish2k01.xyz` so previews are not counted.
+Fonts are bundled. The only external script is a deferred Umami tracker from `umami.harish2k01.xyz`, limited to `harish2k01.xyz` and `www` so previews are not counted.
 
 ## Live rack
 
