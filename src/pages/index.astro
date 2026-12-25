@@ -23,6 +23,28 @@ const pending =
     today.getUTCDate() < started.getUTCDate());
 const years =
   today.getUTCFullYear() - started.getUTCFullYear() - Number(pending);
+const practice = [
+  {
+    icon: "server",
+    title: "Run",
+    text: "Proxmox, Talos Linux and Kubernetes run my services, with Longhorn for storage.",
+  },
+  {
+    icon: "deploy",
+    title: "Deploy",
+    text: "GitHub Actions builds the images, Helm packages them, and Argo CD keeps the cluster in step with Git.",
+  },
+  {
+    icon: "activity",
+    title: "Observe",
+    text: "Prometheus and Grafana show how it’s doing. Loki and Alloy collect the logs.",
+  },
+  {
+    icon: "code",
+    title: "Experiment",
+    text: "I try new tools, and practise recovery when things don’t go to plan.",
+  },
+] as const;
 ---
 
 <Layout
@@ -69,13 +91,8 @@ const years =
         >. Building reliable infrastructure, improving deployments, and
         understanding what happens underneath.
       </p>
-      <p class="about-rack">
-        This is the live state of my homelab, the cluster that hosts this
-        website. If a machine goes down, it goes dark here too. Take one out to
-        see how busy it is.
-      </p>
       <div class="actions">
-        <a class="button" href="/rack/">Explore the rack</a>
+        <a class="button" href="#work">See my work</a>
         <a
           class="text-link"
           target="_blank"
@@ -90,45 +107,38 @@ const years =
         >
       </div>
     </div>
-    <div class="hero-rack">
-      <div class="stage-box"><RackStage /></div>
-      <p class="live" data-live>
-        <span role="status">Checking on the cluster…</span>
-      </p>
-    </div>
+    <Image
+      class="me"
+      src={photo}
+      alt="Harish smiling, in glasses and a patterned shirt"
+      width={460}
+      height={460}
+      loading="eager"
+      fetchpriority="high"
+    />
   </section>
 
-  <section id="about" class="container section" aria-labelledby="about-heading">
-    <div class="about">
-      <Image
-        src={photo}
-        alt="Harish smiling, in glasses and a patterned shirt"
-        width={460}
-        height={460}
-        data-rise="grow"
-      />
-      <div data-rise>
-        <h2 id="about-heading">About me</h2>
+  <section class="container cluster" aria-labelledby="cluster-heading">
+    <div class="band">
+      <div class="band-copy" data-rise>
+        <h2 id="cluster-heading">This site runs on my own cluster</h2>
         <p>
-          I like understanding how things work, especially when they don’t. My
-          job sits where infrastructure, reliability, observability and
-          performance meet.
+          It’s a Kubernetes homelab running Talos Linux. Every change goes
+          through Git and Argo CD, and Grafana tells me when something is off.
         </p>
         <p>
-          Outside work I run my own services on a Kubernetes cluster at home.
-          It’s where I try out deployments, storage, networking and recovery,
-          and learn from the parts that don’t go to plan. I write those lessons
-          down on <a
-            class="inline"
-            target="_blank"
-            rel="noopener noreferrer"
-            href={profile.blog}>Harish’s Tech Bytes</a
-          >.
+          What you see here is live. If a machine goes down, it goes dark here
+          too. Take one out to see how busy it is.
         </p>
-        <blockquote>
-          If it works manually, automate it. If it breaks, understand it.
-        </blockquote>
+        <p class="live" data-live>
+          <span role="status">Checking on the cluster…</span>
+        </p>
+        <div class="actions">
+          <a class="button" href="/rack/">Explore the homelab</a>
+          <a class="text-link" href="/deploy/">See how I deploy</a>
+        </div>
       </div>
+      <div class="stage-box"><RackStage later /></div>
     </div>
   </section>
 
@@ -210,6 +220,44 @@ const years =
         }
       </ul>
     </details>
+  </section>
+
+  <section id="about" class="container section" aria-labelledby="about-heading">
+    <div class="about">
+      <h2 id="about-heading" data-rise>About me</h2>
+      <div data-rise>
+        <p>
+          I like understanding how things work, especially when they don’t. My
+          job sits where infrastructure, reliability, observability and
+          performance meet.
+        </p>
+        <p>
+          Outside work I run my own services on a Kubernetes cluster at home.
+          It’s where I try out deployments, storage, networking and recovery,
+          and learn from the parts that don’t go to plan. I write those lessons
+          down on <a
+            class="inline"
+            target="_blank"
+            rel="noopener noreferrer"
+            href={profile.blog}>Harish’s Tech Bytes</a
+          >, so the next person has a little less figuring out to do.
+        </p>
+        <blockquote>
+          If it works manually, automate it. If it breaks, understand it.
+        </blockquote>
+      </div>
+    </div>
+    <ul class="practice">
+      {
+        practice.map((item) => (
+          <li data-rise>
+            <Icon name={item.icon} size={26} />
+            <h3>{item.title}</h3>
+            <p>{item.text}</p>
+          </li>
+        ))
+      }
+    </ul>
   </section>
 
   <section
@@ -294,6 +342,7 @@ const years =
   };
   const view = mountRack(document.querySelector<HTMLElement>("[data-rack]")!, {
     open: false,
+    later: true,
     roleOf: role,
     onSelect(name) {
       if (!name) {
@@ -337,11 +386,16 @@ const years =
   }
   .hero {
     display: grid;
-    grid-template-columns: minmax(0, 0.86fr) minmax(0, 1.14fr);
-    gap: 20px;
+    grid-template-columns: minmax(0, 1fr) auto;
+    gap: clamp(32px, 6vw, 88px);
     align-items: center;
-    min-height: min(50rem, calc(100svh - 72px));
-    padding-block: 12px 48px;
+    min-height: min(44rem, calc(100svh - 72px));
+    padding-block: 32px 64px;
+  }
+  .hero :global(.me) {
+    width: clamp(300px, 32vw, 430px);
+    height: auto;
+    border-radius: 16px;
   }
   .eyebrow {
     display: flex;
@@ -387,10 +441,6 @@ const years =
     max-width: 44ch;
     margin-top: 14px;
   }
-  .about-rack {
-    max-width: 46ch;
-    margin-top: 16px;
-  }
   .actions {
     display: flex;
     flex-wrap: wrap;
@@ -398,28 +448,59 @@ const years =
     align-items: center;
     margin-top: 32px;
   }
-  .stage-box {
-    height: min(41.25rem, calc(100svh - 190px));
-    min-height: 400px;
+  .band {
+    display: grid;
+    grid-template-columns: minmax(0, 0.8fr) minmax(0, 1.2fr);
+    gap: 16px;
+    align-items: center;
+    padding-left: clamp(24px, 4.4vw, 64px);
+    border-radius: 16px;
+    background: var(--panel);
+    overflow: hidden;
   }
-  .hero .live {
-    justify-content: center;
-    min-height: 44px;
+  .band-copy {
+    position: relative;
+    z-index: 1;
+    padding-block: 40px;
+  }
+  .band p {
+    max-width: 42ch;
+    margin-top: 18px;
+    font-size: 1.15rem;
+  }
+  .band .live {
+    min-height: 28px;
     color: var(--soft);
-    text-align: center;
+    font-size: 1rem;
+  }
+  .stage-box {
+    /* The open door swings a little way under the words. */
+    height: clamp(380px, 42vw, 560px);
+    margin-left: -72px;
   }
   .about {
     display: grid;
-    grid-template-columns: minmax(0, 18.75rem) minmax(0, 1fr);
-    gap: clamp(28px, 6vw, 88px);
-    align-items: center;
-    padding-top: clamp(28px, 4vw, 56px);
+    grid-template-columns: minmax(200px, 18.75rem) minmax(0, 1fr);
+    gap: 18px 32px;
+  }
+  .about p:first-child {
+    margin-top: 0;
+  }
+  .practice {
+    display: grid;
+    grid-template-columns: repeat(4, minmax(0, 1fr));
+    gap: 32px;
+    margin-top: 48px;
+    padding-top: 32px;
     border-top: 1px solid var(--line);
   }
-  .about :global(img) {
-    width: 100%;
-    height: auto;
-    border-radius: 12px;
+  .practice h3 {
+    margin-top: 12px;
+    font-size: 1.2rem;
+  }
+  .practice p {
+    margin-top: 6px;
+    color: var(--soft);
   }
   .about p {
     max-width: 62ch;
@@ -677,12 +758,28 @@ const years =
   @media (max-width: 900px) {
     .hero {
       grid-template-columns: minmax(0, 1fr);
-      padding-top: 28px;
+      gap: 28px;
+      min-height: 0;
+      padding-block: 28px 56px;
+    }
+    .hero :global(.me) {
+      order: -1;
+      width: clamp(168px, 46vw, 300px);
+    }
+    .band {
+      grid-template-columns: minmax(0, 1fr);
+      padding: 32px 0 0;
+    }
+    .band-copy {
+      padding-block: 0;
+      padding-inline: clamp(20px, 5vw, 48px);
     }
     .stage-box {
-      height: calc(min(100vw, 680px) * 0.936 + 52px);
-      min-height: 0;
-      margin-inline: calc(var(--gutter) * -1);
+      margin-left: 0;
+      height: calc(min(100vw - 2 * var(--gutter), 680px) * 0.936 + 52px);
+    }
+    .practice {
+      grid-template-columns: repeat(2, minmax(0, 1fr));
     }
     .projects {
       grid-template-columns: minmax(0, 1fr);
@@ -691,9 +788,6 @@ const years =
   @media (max-width: 700px) {
     .about {
       grid-template-columns: minmax(0, 1fr);
-    }
-    .about :global(img) {
-      width: 180px;
     }
     .career::before,
     .career::after {
@@ -723,10 +817,10 @@ const years =
       grid-row: auto;
     }
   }
-  @media (max-height: 520px) {
-    .stage-box {
-      height: calc(100svh - 130px);
-      min-height: 250px;
+  @media (max-width: 480px) {
+    .practice {
+      grid-template-columns: minmax(0, 1fr);
+      gap: 24px;
     }
   }
 </style>

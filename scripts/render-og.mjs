@@ -48,7 +48,7 @@ const cards = {
     body: `${picture("rack.webp")}<h1>Harish Thangadurai</h1><p><b>I make systems make sense.</b><br />Site Reliability Engineer</p>`,
   },
   "og/rack.png": page(
-    "The Olympus Rack",
+    "Olympus, my homelab",
     "My homelab, live and in 3D",
     picture("rack-open.webp"),
   ),

@@ -16,6 +16,8 @@ export function mountRack(
   root: HTMLElement,
   options: {
     open: boolean;
+    /** Waits with loading until the reader gets near. */
+    later?: boolean;
     roleOf(name: string): string;
     onSelect(name: string | null): void;
   },
@@ -153,6 +155,20 @@ export function mountRack(
       hint();
     },
   };
+  /** Settles once this much of it is within reach of the screen. */
+  const near = (margin: string, share: number) =>
+    new Promise<void>((done) => {
+      if (!options.later) return done();
+      const watch = new IntersectionObserver(
+        (entries) => {
+          if (entries[entries.length - 1].intersectionRatio < share) return;
+          watch.disconnect();
+          done();
+        },
+        { rootMargin: margin, threshold: share },
+      );
+      watch.observe(root);
+    });
   let seen = true;
   const pace = () => view.model?.setRunning(seen && !document.hidden);
 
@@ -174,6 +190,8 @@ export function mountRack(
       }
       canvas.dataset.used = "";
       const model = await (pictures ? show() : build());
+      // It comes together in front of the reader, not before they get here.
+      await near("0px", 0.35);
       view.model = model;
       model.setRack(rack, live);
       if (view.selected) {
@@ -218,8 +236,14 @@ export function mountRack(
       "scroll",
       () => {
         const box = canvas.getBoundingClientRect();
+        // Further down a page, it starts turning from the middle of the screen.
+        const from = options.later
+          ? box.top + scrollY - (innerHeight - box.height) / 2
+          : 0;
         if (box.bottom > 0)
-          view.model?.turn(Math.min(0.55, (Math.max(0, scrollY) / 900) * 0.55));
+          view.model?.turn(
+            Math.min(0.55, (Math.max(0, scrollY - from) / 900) * 0.55),
+          );
       },
       { passive: true },
     );
@@ -243,6 +267,6 @@ export function mountRack(
   // Phones and tablets have the screen for a sharp picture, but not the power
   // to draw it many times a second without getting warm.
   const handheld = matchMedia("(pointer: coarse)").matches;
-  void start(handheld);
+  void near("900px 0px", 0.01).then(() => start(handheld));
   return view;
 }

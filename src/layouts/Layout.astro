@@ -32,9 +32,9 @@ const structured = JSON.stringify({
   "@graph": schema,
 }).replaceAll("<", "\\u003c");
 const nav = [
-  ["About", "/#about"],
   ["Projects", "/#work"],
   ["Experience", "/#journey"],
+  ["About", "/#about"],
   ["Skills", "/#skills"],
   ["Writing", "/#writing"],
   ["Contact", "/#contact"],
@@ -129,7 +129,7 @@ const nav = [
           <a
             href="/rack/"
             aria-current={Astro.url.pathname === "/rack/" ? "page" : undefined}
-            >Rack</a
+            >Homelab</a
           >
           <a
             href="/deploy/"

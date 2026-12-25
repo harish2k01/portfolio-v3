@@ -97,7 +97,9 @@ import night from "../assets/spin/car-night.webp";
   // Where there is a rack, that comes together first, undisturbed.
   const load = async () => {
     try {
-      const rack = document.querySelector<HTMLElement>("[data-rack]");
+      const rack = document.querySelector<HTMLElement>(
+        "[data-rack]:not([data-later])",
+      );
       for (let i = 0; rack && i < 40 && !("built" in rack.dataset); i++)
         await new Promise((done) => setTimeout(done, 250));
       const make = matchMedia("(pointer: coarse)").matches
