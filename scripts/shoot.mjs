@@ -2,6 +2,10 @@
 // packs them into src/assets/spin/. Run it after the rack has changed:
 //   npm run dev     (in another terminal)
 //   node scripts/shoot.mjs [day|night] [rack|zeus|...]
+// Two files for each: `.bin` holds the finished pictures, fetched one by one
+// when it comes to rest. `.turn.bin` holds small ones and how far away
+// everything in them is, so it can also be shown from in between.
+// TURN=1 only makes those again, from the finished pictures there are.
 // It uses a local Chrome and its graphics card. Set CHROME_PATH or SITE if
 // yours are somewhere else.
 import { spawn } from "node:child_process";
@@ -125,7 +129,9 @@ async function studio(night, what) {
        const { cornerCar, START } = await import("/src/scripts/car/corner.ts");
        const car = await cornerCar(canvas, true);
        car.night(${night});
-       window.studio = { car: (angle) => ({ src: car.still("image/png", START + angle).src, shot: { leds: [] } }) };
+       const { reliefOf } = await import("/src/scripts/relief.ts");
+       const relief = reliefOf(canvas.studio.scene, canvas.studio.camera);
+       window.studio = { measure: (_, angle, grid) => { car.still("image/png", START + angle); return { ...relief(grid, 0, null, canvas.studio.car), pivot: [0, 0.5, 0] }; }, car: (angle) => ({ src: car.still("image/png", START + angle).src, shot: { leds: [] } }) };
        return [canvas.width, canvas.height];`,
     );
     return { about: { lamps: [], names: [], grid: [0, 0], size }, run, close };
@@ -218,6 +224,122 @@ async function shoot(what, night) {
   );
 }
 
+/** Reads a file made by shoot(). */
+async function finished(name) {
+  const file = await fs.readFile(path.join(out, `${name}.bin`)),
+    length = file.readUInt32LE(0),
+    head = JSON.parse(file.subarray(4, 4 + length));
+  let at = 4 + length;
+  const start = at;
+  return {
+    head,
+    start,
+    pictures: head.sizes.map((size) => file.subarray(at, (at += size))),
+  };
+}
+
+/** The small pictures, and the shape of what is in them. */
+async function thin(what, night) {
+  const name = `${what}-${night ? "night" : "day"}`;
+  const { head, start, pictures } = await finished(name);
+  const { run, close } = await studio(night, what);
+  const [w, h] = head.size,
+    small = what === "car" ? 1 : 0.5;
+  const cell = what === "car" ? 4 : 8,
+    mesh = [Math.round(w / cell) + 1, Math.round(h / cell) + 1];
+  const views = [],
+    depths = [];
+  let tan, pivot;
+  for (let i = 0; i < head.count; i++) {
+    const it = await run(
+      `return studio.measure("${what}", ${(i / head.count) * Math.PI * 2}, [${mesh}])`,
+    );
+    ({ tan, pivot } = it);
+    views.push(it.view);
+    const raw = Buffer.from(it.depth, "base64");
+    depths.push(
+      new Float32Array(raw.buffer, raw.byteOffset, raw.length / 4).slice(),
+    );
+  }
+  await close();
+  // One divided by the distance, in 254 steps between the nearest and furthest.
+  let near = 0,
+    far = Infinity;
+  for (const depth of depths)
+    for (const it of depth)
+      if (it > 0) {
+        near = Math.max(near, it);
+        far = Math.min(far, it);
+      }
+  far /= 1.35;
+  const [cols, rows] = mesh,
+    wide = 12,
+    tall = Math.ceil(head.count / wide);
+  const atlas = Buffer.alloc(cols * wide * rows * tall);
+  depths.forEach((depth, i) => {
+    const x = (i % wide) * cols,
+      y = Math.floor(i / wide) * rows;
+    for (let r = 0; r < rows; r++)
+      for (let c = 0; c < cols; c++) {
+        const it = Math.min(near, Math.max(far, Math.abs(depth[r * cols + c])));
+        atlas[(y + r) * cols * wide + x + c] = Math.round(
+          ((it - far) / (near - far)) * 255,
+        );
+      }
+  });
+  const shape = await sharp(atlas, {
+    raw: { width: cols * wide, height: rows * tall, channels: 1 },
+  })
+    .toColourspace("srgb")
+    .webp({ lossless: true, effort: 6 })
+    .toBuffer();
+  const low = await Promise.all(
+    pictures.slice(0, head.count).map((picture) =>
+      small === 1
+        ? picture
+        : sharp(picture)
+            .resize(w * small, h * small)
+            .webp({ quality: 74, alphaQuality: 90, effort: 6 })
+            .toBuffer(),
+    ),
+  );
+  const text = Buffer.from(
+    JSON.stringify({
+      ...head,
+      small: [w * small, h * small],
+      sizes: [shape.length, ...low.map((it) => it.length)],
+      // Where each finished picture starts in the other file.
+      fine: head.sizes.map((size, i) => [
+        start + head.sizes.slice(0, i).reduce((a, b) => a + b, 0),
+        size,
+      ]),
+      mesh: { grid: mesh, wide, near, far, tan, pivot, views },
+      shots: head.shots.map(({ cables, ...shot }) => ({
+        ...shot,
+        // Every other point is enough for a line this thin.
+        cables:
+          cables &&
+          Object.fromEntries(
+            Object.entries(cables).map(([key, line]) => [
+              key,
+              line.filter((_, i) => Math.floor(i / 3) % 2 === 0),
+            ]),
+          ),
+      })),
+    }),
+  );
+  const size = Buffer.alloc(4);
+  size.writeUInt32LE(text.length);
+  const file = Buffer.concat([size, text, shape, ...low]);
+  await fs.writeFile(path.join(out, `${name}.turn.bin`), file);
+  const kb = (n) => `${Math.round(n / 1024)} KB`;
+  console.log(
+    `${name}.turn.bin`,
+    kb(file.length),
+    `(text ${kb(text.length)}, shape ${kb(shape.length)})`,
+  );
+}
+
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   await fs.mkdir(out, { recursive: true });
   const jobs = [];
@@ -227,7 +349,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
   // A few at a time: they share one graphics card.
   await Promise.all(
     Array.from({ length: 4 }, async () => {
-      for (let job; (job = jobs.shift()); ) await shoot(...job);
+      for (let job; (job = jobs.shift()); ) {
+        if (!process.env.TURN) await shoot(...job);
+        await thin(...job);
+      }
     }),
   );
 }

@@ -83,6 +83,11 @@ const { open = false } = Astro.props;
       linear-gradient(#0000, #000 5%, #000 95%, #0000);
     mask-composite: intersect;
   }
+  /* The pictures fade by themselves. Over something that moves, a mask costs
+     phones too much. */
+  [data-pictures] canvas {
+    mask: none;
+  }
   /* The picture is only for browsers that cannot draw the 3D version, so
      nobody else downloads it. */
   img {

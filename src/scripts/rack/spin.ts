@@ -1,8 +1,9 @@
 // The rack for phones and tablets, and for browsers without 3D. It looks and
 // behaves like the 3D model, but shows pictures of it taken from all round, so
 // it is sharp and cool on any device. Lights, screens and data are drawn on
-// top with live readings. The pictures come from scripts/shoot.mjs.
-import { Reel, type Shot } from "../reel";
+// top with live readings. The pictures come from scripts/shoot.mjs, and
+// turntable.ts turns them.
+import { Easel, Turntable, TURN, type Place } from "../turntable";
 import { shownName } from "../../lib/names";
 import type { Rack } from "../../lib/rack";
 import { clock, drawFace, type FaceStatus } from "./face";
@@ -14,45 +15,41 @@ const files = import.meta.glob<string>("../../assets/spin/*.bin", {
   import: "default",
   eager: true,
 });
-const TURN = Math.PI * 2;
 /** A machine by itself always fills this share of its picture. */
 const ALONE = 0.398;
+/** The whole of an image: its corners, and how deep they are. */
+const WHOLE = [
+  [0, 0, 1],
+  [1, 0, 1],
+  [0, 1, 1],
+  [1, 1, 1],
+];
 
-/** A soft dot of light, drawn once for each colour. */
-const glows = new Map<string, HTMLCanvasElement>();
-function glow(color: string) {
-  let c = glows.get(color);
-  if (c) return c;
-  c = document.createElement("canvas");
-  c.width = c.height = 64;
-  const g = c.getContext("2d")!,
-    f = g.createRadialGradient(32, 32, 0, 32, 32, 32);
-  f.addColorStop(0, "#fff");
-  f.addColorStop(0.16, color);
-  f.addColorStop(0.3, `${color}66`);
-  f.addColorStop(1, `${color}00`);
-  g.fillStyle = f;
-  g.fillRect(0, 0, 64, 64);
-  glows.set(color, c);
-  return c;
-}
+/** A colour as three shares of light. */
+const mixed = (color: string) =>
+  [1, 3, 5].map((i) => parseInt(color.slice(i, i + 2), 16) / 255);
 
 export async function createSpin(
   canvas: HTMLCanvasElement,
   options: RackOptions & { night: boolean },
 ): Promise<RackModel> {
-  const g = canvas.getContext("2d")!;
+  const easel = new Easel(canvas);
+  await easel.learn();
   let dark = options.night;
-  const reels = new Map<string, Reel>();
+  const reels = new Map<string, Turntable>();
   let stale = true;
   /** The rack stays; of the machines only the last one looked at does. */
   function reel(name: string) {
     const key = `${name}-${dark ? "night" : "day"}`;
     let it = reels.get(key);
     if (!it) {
-      it = new Reel(files[`../../assets/spin/${key}.bin`], () => {
-        stale = true;
-      });
+      const file = `../../assets/spin/${key}`;
+      it = new Turntable(
+        easel,
+        files[`${file}.turn.bin`],
+        files[`${file}.bin`],
+        () => (stale = true),
+      );
       it.ready.catch(() => reels.delete(key));
       reels.set(key, it);
     }
@@ -80,29 +77,41 @@ export async function createSpin(
     live: false,
     healthy: true,
   };
-  const face = document.createElement("canvas");
+  const face = document.createElement("canvas"),
+    faceImage = easel.texture(undefined, true, true);
   let minute = "";
   function paint() {
     minute = clock();
     drawFace(face, status, minute);
+    easel.fill(faceImage, face, true);
     stale = true;
   }
-  const screen = document.createElement("canvas");
+  const screen = document.createElement("canvas"),
+    screenImage = easel.texture(undefined, true, true);
+  let typed = true, // the terminal has something new
+    sent = 0;
   const terminal = createTerminal(screen, !!options.reduced);
 
   // Springs, tuned like the ones of the 3D model.
-  const spring = (at = 0) => ({ at, to: at, speed: 0 });
+  const spring = (at = 0) => ({ at, to: at, speed: 0, glide: false });
   type Spring = ReturnType<typeof spring>;
   const turned = spring(),
     held = spring();
   function move(s: Spring, dt: number, stiff = 85, soft = 13) {
     if (options.reduced) s.at = s.to;
+    // Let go in the middle of a drag, it runs on and slows down by itself.
+    if (s.glide) {
+      const left = (s.to - s.at) * Math.exp(-3.4 * dt);
+      s.speed = left * 3.4;
+      s.at = s.to - left;
+    }
     const gap = s.to - s.at;
     if (Math.abs(gap) < 0.0004 && Math.abs(s.speed) < 0.004) {
       s.speed = 0;
+      s.glide = false;
       if (!gap) return;
       s.at = s.to;
-    } else {
+    } else if (!s.glide) {
       s.speed += (gap * stiff - s.speed * soft) * dt;
       s.at += s.speed * dt;
     }
@@ -134,7 +143,6 @@ export async function createSpin(
     scale = fit * dense;
     left = (width - pw * scale) / 2;
     top = (height - ph * scale) / 2;
-    g.imageSmoothingQuality = "high";
     stale = true;
   }
 
@@ -153,191 +161,215 @@ export async function createSpin(
       43758.5453;
     return beat - Math.floor(beat) > 0.38;
   };
-  /** Fits a picture between four corners, as two flat halves. */
-  function onto(image: HTMLCanvasElement, at: number[], w: number, h: number) {
-    const [ax, ay, bx, by, cx, cy, dx, dy] = at.map((n, i) =>
-      i % 2 ? n * h : n * w,
+  /** The four corners of something flat, as two triangles. */
+  const flat = (p: number[], at: number[][], paint: number[]) =>
+    [0, 1, 2, 2, 1, 3].flatMap((i) => [
+      p[i * 2],
+      p[i * 2 + 1],
+      ...at[i],
+      ...paint,
+    ]);
+  const square = (x: number, y: number, half: number, paint: number[]) =>
+    flat(
+      [
+        ...[x - half, y - half, x + half, y - half],
+        ...[x - half, y + half, x + half, y + half],
+      ],
+      WHOLE,
+      paint,
     );
-    const { width: iw, height: ih } = image;
-    const half = (
-      m: [number, number, number, number, number, number],
-      edge: [number, number][],
-    ) => {
-      g.save();
-      g.beginPath();
-      edge.forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
-      g.clip();
-      g.transform(...m);
-      g.drawImage(image, 0, 0);
-      g.restore();
-    };
-    g.save();
-    // Screens only add light, so whatever holds the phone stays in front.
-    g.globalCompositeOperation = "lighter";
-    const parallel = Math.hypot(bx + cx - ax - dx, by + cy - ay - dy) < 1.5;
-    if (parallel)
-      half(
-        [
-          (bx - ax) / iw,
-          (by - ay) / iw,
-          (cx - ax) / ih,
-          (cy - ay) / ih,
-          ax,
-          ay,
-        ],
-        [
-          [ax, ay],
-          [bx, by],
-          [dx, dy],
-          [cx, cy],
-        ],
+  /** Puts a screen between its four corners, in the right perspective. */
+  function onto(image: WebGLTexture, p: number[], alpha: number) {
+    // How deep each corner is follows from where the diagonals cross.
+    const [ax, ay, bx, by, cx, cy, dx, dy] = p;
+    const [ux, uy, vx, vy] = [dx - ax, dy - ay, cx - bx, cy - by];
+    const cross = ux * vy - uy * vx;
+    if (Math.abs(cross) < 1) return;
+    const s = ((bx - ax) * vy - (by - ay) * vx) / cross,
+      t = ((bx - ax) * uy - (by - ay) * ux) / cross;
+    const deep = [1 / (1 - s), 1 / (1 - t), 1 / t, 1 / s];
+    easel.ink(
+      "image",
+      flat(
+        p,
+        WHOLE.map(([u, v], i) => [u * deep[i], v * deep[i], deep[i]]),
+        [1, 1, 1, alpha],
+      ),
+      true, // Screens only add light, so whatever holds the phone stays in front.
+      image,
+    );
+  }
+  /** From shares of a picture to places on the canvas. */
+  const spot = (place: Place, x: number, y: number) => [
+    place.x + (x - 0.5) * head.size[0] * place.scale,
+    place.y + (y - 0.5) * head.size[1] * place.scale,
+  ];
+  const corners = (place: Place, at: number[]) =>
+    [0, 2, 4, 6].flatMap((i) => spot(place, at[i], at[i + 1]));
+
+  function lights(it: Turntable, angle: number, place: Place) {
+    const w = head.size[0] * place.scale;
+    const lamps: number[] = [],
+      out: number[] = [];
+    it.head.lamps.forEach(({ rate, color }, i) => {
+      const lit = isLit(i);
+      if (lit === !rate) return; // As it is in the picture.
+      const led = it.blend(angle, (shot) => shot.leds.find((l) => l[0] === i));
+      if (!led) return;
+      const [, u, v, r] = led,
+        [x, y] = spot(place, u, v);
+      if (lit) {
+        lamps.push(
+          ...square(x, y, Math.max(r * w, 0.7) * 3.5, [
+            ...mixed(color),
+            place.alpha,
+          ]),
+        );
+        return;
+      }
+      // Steady lamps are in the picture. Put this one out by covering it with
+      // what is right beside it.
+      const half = r * 1.35,
+        tall = (half * head.size[0]) / head.size[1];
+      out.push(
+        ...flat(
+          corners(place, [
+            ...[u - half, v - tall, u + half, v - tall],
+            ...[u - half, v + tall, u + half, v + tall],
+          ]),
+          [
+            [u + half, v - tall, 1],
+            [u + half * 3, v - tall, 1],
+            [u + half, v + tall, 1],
+            [u + half * 3, v + tall, 1],
+          ],
+          [1, 1, 1, place.alpha],
+        ),
       );
-    else {
-      // Slices follow the perspective closely enough at this size.
-      const n = 24;
-      for (let i = 0; i < n; i++) {
-        const [p, q] = [i / n, (i + 1) / n];
-        const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-        const x0 = mix(ax, cx, p),
-          y0 = mix(ay, cy, p),
-          x1 = mix(bx, dx, p),
-          y1 = mix(by, dy, p),
-          x2 = mix(ax, cx, q),
-          y2 = mix(ay, cy, q);
-        g.save();
-        g.transform(
-          (x1 - x0) / iw,
-          (y1 - y0) / iw,
-          ((x2 - x0) * n) / ih,
-          ((y2 - y0) * n) / ih,
-          x0,
-          y0,
-        );
-        g.drawImage(image, 0, (ih * i) / n, iw, ih / n, 0, 0, iw, ih / n);
-        g.restore();
-      }
-    }
-    g.restore();
+    });
+    easel.ink("image", out, false, it.beside(angle));
+    easel.ink("lamp", lamps, true);
   }
-  function lights(
-    it: Reel,
-    image: ImageBitmap,
-    shot: Shot,
-    w: number,
-    h: number,
-  ) {
-    for (const [i, x, y, r] of shot.leds) {
-      const { rate, color } = it.head.lamps[i],
-        lit = isLit(i),
-        size = Math.max(r * w, 0.7);
-      if (lit && rate) {
-        g.globalCompositeOperation = "lighter";
-        const wide = size * 7;
-        g.drawImage(
-          glow(color),
-          x * w - wide / 2,
-          y * h - wide / 2,
-          wide,
-          wide,
-        );
-        g.globalCompositeOperation = "source-over";
-      } else if (!lit && !rate) {
-        // Steady lamps are in the picture. Put this one out by covering it with
-        // what is right beside it.
-        const half = r * 1.35;
-        g.drawImage(
-          image,
-          (x + half) * image.width,
-          y * image.height - half * image.width,
-          half * 2 * image.width,
-          half * 2 * image.width,
-          (x - half) * w,
-          y * h - half * w,
-          half * 2 * w,
-          half * 2 * w,
-        );
-      }
-    }
-  }
+  let settling = false,
+    moving = false,
+    passed = 0; // since the last drawing
+  const around = () => turned.at + scrolled + hint;
   function drawRack(alpha: number) {
-    const now = rack.at(turned.at + scrolled + hint);
-    if (!now) return;
-    const [image, i] = now,
-      shot = rack.head.shots[i];
-    const w = head.size[0] * scale,
-      h = head.size[1] * scale;
-    g.save();
-    g.globalAlpha = alpha;
-    const back = 1 - 0.07 * focus;
-    g.translate(width / 2, height / 2);
-    g.scale(back, back);
-    g.translate(left - width / 2, top - height / 2);
-    g.drawImage(image, 0, 0, w, h);
-    const { fans, phases } = rack.head;
-    if (!i && fans && rack.fans.length === phases && !down.has("pve"))
-      g.drawImage(
+    const angle = around(),
+      back = 1 - 0.07 * focus;
+    const place = {
+      x: width / 2 + (left + (head.size[0] * scale) / 2 - width / 2) * back,
+      y: height / 2 + (top + (head.size[1] * scale) / 2 - height / 2) * back,
+      scale: scale * back,
+      alpha,
+    };
+    settling = rack.draw(angle, place, moving, passed, focus > 0) || settling;
+    const { fans, phases } = rack.head,
+      front = Math.abs(angle - Math.round(angle / TURN) * TURN) < 0.002;
+    if (
+      front &&
+      fans &&
+      rack.fans.length === phases &&
+      !down.has("pve") &&
+      rack.sharpAt(angle)
+    ) {
+      const [x, y, w, h] = fans,
+        [iw, ih] = head.size;
+      easel.ink(
+        "image",
+        flat(
+          corners(place, [
+            ...[x / iw, y / ih, (x + w) / iw, y / ih],
+            ...[x / iw, (y + h) / ih, (x + w) / iw, (y + h) / ih],
+          ]),
+          WHOLE,
+          [1, 1, 1, alpha],
+        ),
+        false,
         rack.fans[Math.floor(phase) % phases],
-        ...(fans.map((n) => n * scale) as [number, number, number, number]),
       );
-    lights(rack, image, shot, w, h);
-    if (shot.screen) onto(face, shot.screen, w, h);
-    g.lineCap = "round";
-    g.lineJoin = "round";
-    g.strokeStyle = "#39e07c";
-    g.lineWidth = w * 0.0062;
+    }
+    lights(rack, angle, place);
+    const at = rack.blend(angle, (shot) => shot.screen);
+    if (at) onto(faceImage, corners(place, at), alpha);
+
+    const thick = head.size[0] * place.scale * 0.0031,
+      ink: number[] = [];
     for (const pulse of pulses) {
-      const line = shot.cables?.[pulse.name];
-      if (!line || pulse.t < 0 || pulse.t > 1) continue;
-      const along = (pulse.back ? 1 - pulse.t : pulse.t) * 40;
+      if (pulse.t < 0 || pulse.t > 1) continue;
+      const line = rack.blend(angle, (shot) => shot.cables?.[pulse.name]);
+      if (!line) continue;
+      const last = line.length / 3 - 1,
+        along = (pulse.back ? 1 - pulse.t : pulse.t) * last;
+      if (line[Math.round(along) * 3 + 2] < 0.5) continue;
       const point = (n: number) => {
-        const k = Math.min(39, Math.max(0, Math.floor(n))),
+        const k = Math.min(last - 1, Math.max(0, Math.floor(n))),
           f = Math.min(1, Math.max(0, n - k));
-        return [0, 1].map(
-          (o) => line[k * 3 + o] * (1 - f) + line[k * 3 + 3 + o] * f,
+        return spot(
+          place,
+          line[k * 3] * (1 - f) + line[k * 3 + 3] * f,
+          line[k * 3 + 1] * (1 - f) + line[k * 3 + 4] * f,
         );
       };
-      if (!line[Math.round(along) * 3 + 2]) continue;
-      g.beginPath();
-      for (const [n, step] of [-0.45, 0, 0.45].entries()) {
-        const [x, y] = point(along + step);
-        if (n) g.lineTo(x * w, y * h);
-        else g.moveTo(x * w, y * h);
-      }
-      g.stroke();
+      const [a, b, c] = [-0.24, 0, 0.24].map((step) => point(along + step));
+      const long = Math.hypot(c[0] - a[0], c[1] - a[1]) || 1,
+        nx = (-(c[1] - a[1]) / long) * thick,
+        ny = ((c[0] - a[0]) / long) * thick;
+      for (const [p, q] of [
+        [a, b],
+        [b, c],
+      ])
+        ink.push(
+          ...flat(
+            [
+              ...[p[0] + nx, p[1] + ny, p[0] - nx, p[1] - ny],
+              ...[q[0] + nx, q[1] + ny, q[0] - nx, q[1] - ny],
+            ],
+            WHOLE,
+            [0.224, 0.878, 0.486, alpha],
+          ),
+        );
     }
-    g.restore();
+    easel.ink("plain", ink);
   }
   const ease = (x: number) => x * x * (3 - 2 * x);
   function drawMachine(name: string) {
-    const it = reel(name),
-      now = it.at(held.at);
-    if (!now) return;
-    const [image, i] = now,
-      shot = it.head.shots[i];
-    const w = head.size[0] * scale,
-      h = head.size[1] * scale;
+    const it = reel(name);
+    if (!it.head || !focus) return;
     // It grows out of its own place in the rack.
-    const place = rack.at(turned.at + scrolled + hint)?.[1] ?? 0,
-      [px, py, pr] = rack.head.shots[place].places?.[name] ?? [0.5, 0.5, 0.2];
-    const far = ease(focus),
-      size = pr / ALONE + (1 - pr / ALONE) * far;
-    g.save();
-    g.globalAlpha = Math.min(1, focus * 2.6);
-    g.translate(
-      left + (px + (0.5 - px) * far) * w,
-      top + (py + (0.5 - py) * far) * h,
-    );
-    g.scale(size, size);
-    g.translate(-w / 2, -h / 2);
-    g.drawImage(image, 0, 0, w, h);
-    lights(it, image, shot, w, h);
-    if (shot.screen) onto(name === "hermes" ? screen : face, shot.screen, w, h);
-    g.restore();
+    const [px, py, pr] = rack.blend(
+        around(),
+        (shot) => shot.places?.[name],
+      ) ?? [0.5, 0.5, 0.2],
+      far = ease(focus);
+    const place = {
+      x: left + (px + (0.5 - px) * far) * head.size[0] * scale,
+      y: top + (py + (0.5 - py) * far) * head.size[1] * scale,
+      scale: scale * (pr / ALONE + (1 - pr / ALONE) * far),
+      alpha: Math.min(1, focus * 2.6),
+    };
+    settling = it.draw(held.at, place, moving, passed, focus < 1) || settling;
+    lights(it, held.at, place);
+    const at = it.blend(held.at, (shot) => shot.screen);
+    if (at)
+      onto(
+        name === "hermes" ? screenImage : faceImage,
+        corners(place, at),
+        place.alpha,
+      );
   }
   function draw() {
-    g.clearRect(0, 0, width, height);
+    settling = false;
+    if (out === "hermes" && typed && performance.now() - sent > 60) {
+      easel.fill(screenImage, screen, true);
+      typed = false;
+      sent = performance.now();
+    }
+    easel.clear(width, height);
     if (focus < 1) drawRack(1 - ease(Math.min(1, focus * 1.25)));
     if (focus > 0 && out) drawMachine(out);
+    passed = 0;
+    if (settling) stale = true;
   }
 
   let last = 0,
@@ -355,7 +387,7 @@ export async function createSpin(
     if (opening === 2 && turned.at === turned.to) opening = 0;
     move(held, dt);
     if (selected && selected !== out && focus === 0) out = selected;
-    const here = !!out && !!reel(out).at(held.at);
+    const here = !!out && !!reel(out).head;
     const goal = selected && selected === out && here ? 1 : 0;
     if (focus !== goal) {
       const by = options.reduced ? 1 : dt / (goal ? 0.62 : 0.42);
@@ -368,7 +400,8 @@ export async function createSpin(
       }
     }
     if (minute !== clock()) paint();
-    if (out === "hermes" && focus > 0.6 && terminal.step(dt)) stale = true;
+    if (out === "hermes" && focus > 0.6 && terminal.step(dt))
+      typed = stale = true;
     if (options.reduced) return;
     for (const pulse of pulses) {
       const load = Math.sqrt(busy.get(pulse.name) ?? 0.15);
@@ -391,11 +424,15 @@ export async function createSpin(
   const loop = (n: number) => {
     if (!running) return;
     requestAnimationFrame(loop);
-    step(Math.min(0.05, (n - last) / 1000 || 0));
+    const dt = Math.min(0.05, (n - last) / 1000 || 0);
+    step(dt);
+    passed += dt;
     last = n;
     // At rest 30 pictures a second are plenty; none if nothing changed.
-    const calm =
-      turned.at === turned.to && held.at === held.to && focus % 1 === 0;
+    const turning = turned.at !== turned.to || held.at !== held.to || !!press;
+    // The finished picture comes in as it slows down, not once it stands.
+    moving = turning && Math.abs(turned.speed) + Math.abs(held.speed) > 0.12;
+    const calm = !turning && !settling && focus % 1 === 0;
     if (!stale || (calm && n - drawn < 30)) return;
     stale = false;
     drawn = n;
@@ -405,8 +442,7 @@ export async function createSpin(
   // ---- Fingers: drag to turn, tap to take out
   type Spot = Pick<PointerEvent, "clientX" | "clientY">;
   function find(e: Spot, reach: number) {
-    const now = rack.at(turned.at + scrolled + hint);
-    const map = now && rack.head.shots[now[1]].map;
+    const { map } = rack.head.shots[rack.nearest(around())];
     if (!map) return null;
     const r = canvas.getBoundingClientRect(),
       dense = width / r.width,
@@ -472,28 +508,46 @@ export async function createSpin(
       hover(null);
       options.onTouch?.();
     }
+    const before = press.at;
     press.speed +=
       (dx / Math.max(1, e.timeStamp - press.at) - press.speed) * 0.35;
     press.at = e.timeStamp;
     press.x = e.clientX;
-    if (selected) held.to += dx * 0.011;
-    else turned.to -= dx * 0.0095;
+    // It sticks to the finger: no spring in between.
+    const [it, by] = selected ? [held, dx * 0.011] : [turned, dx * -0.0095];
+    it.glide = false;
+    it.at = it.to = it.at + by;
+    it.speed = by / Math.max(0.004, (e.timeStamp - before) / 1000);
+    stale = true;
   });
   canvas.addEventListener("pointerup", (e) => {
     const was = press;
     press = null;
     if (was?.moved) {
-      if (options.reduced || e.timeStamp - was.at > 60) return;
-      const on = Math.min(1.6, Math.max(-1.6, was.speed * 1.5));
-      if (selected) held.to += on;
-      else turned.to -= on;
+      const it = selected ? held : turned,
+        still = options.reduced || e.timeStamp - was.at > 60,
+        fast =
+          Math.min(1.2, Math.max(-1.2, was.speed)) *
+          (selected ? 0.011 : -0.0095) *
+          1000;
+      // It comes to rest where a picture was taken: that is where it is sharpest.
+      const past = selected ? 0 : scrolled + hint,
+        step = TURN / (selected ? reel(selected) : rack).head.count,
+        goal = it.at + (still ? 0 : fast / 3.4);
+      it.to = Math.round((goal + past) / step) * step - past;
+      it.glide = !options.reduced;
+      if (options.reduced) it.at = it.to;
+      stale = true;
       return;
     }
     options.onTouch?.();
     if (selected) return options.onPick?.(null);
     const name = find(e, e.pointerType === "mouse" ? 4 : 24);
     if (name) options.onPick?.(name);
-    else turned.to = Math.round(turned.to / TURN) * TURN; // Back to the front.
+    else {
+      turned.glide = false;
+      turned.to = Math.round(turned.to / TURN) * TURN; // Back to the front.
+    }
   });
   canvas.addEventListener("pointercancel", () => (press = null));
   canvas.addEventListener("pointerleave", () => !press && hover(null));
@@ -516,6 +570,7 @@ export async function createSpin(
       held.to = 0;
       held.at = options.reduced ? 0 : -0.9;
       held.speed = 0;
+      held.glide = turned.glide = false;
       opening = 0;
       // Seen from the front, so it comes out of the right place.
       turned.to = Math.round(turned.at / TURN) * TURN;
@@ -561,8 +616,7 @@ export async function createSpin(
       stale = true;
     },
     anchor(name) {
-      const now = rack.at(turned.at + scrolled + hint);
-      const place = now && rack.head.shots[now[1]].places?.[name];
+      const place = rack.blend(around(), (shot) => shot.places?.[name]);
       if (!place) return null;
       const dense = width / canvas.clientWidth;
       return {

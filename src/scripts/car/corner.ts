@@ -135,6 +135,8 @@ export async function cornerCar(
     roll(car, -speed * dt * 0.8);
     draw();
   };
+  if (import.meta.env.DEV)
+    Object.assign(canvas, { studio: { scene, camera, car: car.group } });
   size();
   await renderer.compileAsync(scene, camera).catch(() => {});
   await sendTextures(renderer, scene);

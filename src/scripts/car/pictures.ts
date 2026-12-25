@@ -1,8 +1,8 @@
 // The DeLorean for phones and tablets, in pictures instead of live 3D. It turns
 // as the page scrolls past, and once in a while all the way round by itself.
-import day from "../../assets/spin/car-day.bin?url";
-import night from "../../assets/spin/car-night.bin?url";
-import { Reel } from "../reel";
+import day from "../../assets/spin/car-day.turn.bin?url";
+import night from "../../assets/spin/car-night.turn.bin?url";
+import { Easel, Turntable, TURN } from "../turntable";
 
 /** The pictures start from here, just as the 3D version does. */
 const START = -2.45;
@@ -12,16 +12,15 @@ export async function carPictures(
   reduced: boolean,
   from = START,
 ) {
-  const g = canvas.getContext("2d")!;
+  let easel = new Easel(canvas);
+  await easel.learn();
   let stale = true,
     dark = document.documentElement.dataset.theme === "night";
   const open = () =>
-    new Reel(dark ? night : day, () => {
-      stale = true;
-    });
-  let reel = open();
-  await reel.ready;
-  [canvas.width, canvas.height] = reel.head.size;
+    new Turntable(easel, dark ? night : day, null, () => (stale = true));
+  let car = open();
+  await car.ready;
+  [canvas.width, canvas.height] = car.head.size;
   let angle = from,
     goal = from,
     rush = false,
@@ -31,10 +30,14 @@ export async function carPictures(
     next = performance.now() + 2500,
     scrolled = scrollY;
   const draw = () => {
-    const now = reel.at(angle - START);
-    if (!now) return;
-    g.clearRect(0, 0, canvas.width, canvas.height);
-    g.drawImage(now[0], 0, 0, canvas.width, canvas.height);
+    const [width, height] = [canvas.width, canvas.height];
+    easel.clear(width, height);
+    car.draw(
+      angle - START,
+      { x: width / 2, y: height / 2, scale: 1, alpha: 1 },
+      false,
+      0,
+    );
   };
   const loop = (n: number) => {
     if (!running || !seen) return void (last = 0);
@@ -43,8 +46,8 @@ export async function carPictures(
     last = n;
     goal += (scrollY - scrolled) * 0.006 + (rush ? dt * 2.6 : 0);
     scrolled = scrollY;
-    if (n > next && reel.complete) {
-      goal += Math.PI * 2;
+    if (n > next && car.complete) {
+      goal += TURN;
       next = n + 11000;
     }
     const before = angle;
@@ -63,6 +66,19 @@ export async function carPictures(
     go();
   }).observe(canvas);
   draw();
+  // Phones take the graphics memory of pages in the background, and give it
+  // back empty.
+  canvas.addEventListener("webglcontextlost", (e) => e.preventDefault());
+  canvas.addEventListener("webglcontextrestored", async () => {
+    easel = new Easel(canvas);
+    await easel.learn();
+    const other = open();
+    await other.ready.catch(() => {});
+    if (!other.head) return;
+    car = other;
+    stale = true;
+    draw();
+  });
   return {
     still() {
       draw();
@@ -74,8 +90,8 @@ export async function carPictures(
       const other = open();
       await other.ready.catch(() => {});
       if (dark !== on || !other.head) return other.close();
-      reel.close();
-      reel = other;
+      car.close();
+      car = other;
       draw();
     },
     hurry(on: boolean) {

@@ -2410,7 +2410,7 @@ export async function createRack(
     Object.assign(canvas, {
       studio: {
         ...{ step, turn, units, leds, glow, lapGlow, lapScreen, cables, fans },
-        ...{ camera, root, pane, over, hover, spin },
+        ...{ camera, root, pane, over, hover, spin, scene, stage, mid, ground },
         foldDoor(to: number) {
           fold = to;
         },
