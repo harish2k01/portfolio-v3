@@ -17,7 +17,6 @@ import {
   Texture,
   Vector3,
   type BufferGeometry,
-  type DataTexture,
 } from "three";
 import { DRACOLoader } from "three/addons/loaders/DRACOLoader.js";
 import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
@@ -25,7 +24,11 @@ import { HDRLoader } from "three/addons/loaders/HDRLoader.js";
 import decoderJs from "three/addons/libs/draco/gltf/draco_wasm_wrapper.js?url";
 import decoderWasm from "three/addons/libs/draco/gltf/draco_decoder.wasm?url";
 import studioUrl from "../../assets/models/studio.hdr?url";
+import floorUrl from "../../assets/models/rack.floor.webp?url";
+import roomUrl from "../../assets/models/rack.room?url";
 import { again, fetchAgain } from "../again";
+import { steps } from "../breathe";
+import { loadRoom } from "../room";
 import { coat, realSize, wear } from "./surfaces";
 
 const files = import.meta.glob<string>("../../assets/models/*.{glb,webp}", {
@@ -85,6 +88,10 @@ const GLOW: Record<string, string> = {
   ledamber: "#ffb02e",
 };
 
+/** What throws a shadow in the plain version: walls and lids. The baked shade
+    is enough for everything small inside. */
+const LARGE = new Set("shell metal alu white red back frame steel".split(" "));
+
 /** One copy of a machine: its moving parts by name, and its lamps. */
 export interface Machine3D {
   root: Group;
@@ -93,7 +100,10 @@ export interface Machine3D {
 }
 export interface Models {
   take(name: ModelName): Machine3D;
-  studio: DataTexture;
+  /** What everything reflects: a photo of a studio, or that, ready made. */
+  studio: Texture;
+  /** The shadow on the floor, for the plain version. */
+  floor: Texture | null;
   grain: Texture;
   worn: Texture;
 }
@@ -112,7 +122,7 @@ async function picture(url: string): Promise<Texture> {
   }
 }
 
-export async function loadModels(): Promise<Models> {
+export async function loadModels(plain = false): Promise<Models> {
   // The unpacker is fetched here, because it would not try twice by itself.
   const local = async (url: string) =>
     URL.createObjectURL(await (await fetchAgain(url)).blob());
@@ -127,14 +137,18 @@ export async function loadModels(): Promise<Models> {
     return loader.parseAsync(await file, "");
   };
   const url = (file: string) => files[`../../assets/models/${file}`];
-  const grain = coat(512, 5200, 6, 4.2),
-    worn = wear();
+  const pause = steps();
+  const grain = coat(512, 5200, 6, 4.2);
+  await pause();
+  const worn = wear();
+  await pause();
   const shapes = new Map<ModelName, Machine3D>();
 
   async function load(name: ModelName) {
     const [{ scene }, shade] = await Promise.all([
       shape(url(`${name}.glb`)),
-      picture(url(`${name}.webp`)),
+      // Half the size is a quarter of the memory, which phones are short of.
+      picture(url(`${name}${plain ? ".half" : ""}.webp`)),
     ]);
     shade.flipY = false;
     shade.channel = 1;
@@ -176,11 +190,13 @@ export async function loadModels(): Promise<Models> {
       lamps: Record<string, Mesh> = {};
     scene.updateMatrixWorld(true);
     for (const node of [...scene.children]) {
+      const meshes: Mesh[] = [];
+      node.traverse((o) => void (o instanceof Mesh && meshes.push(o)));
       const part = new Group();
       part.name = node.name;
       part.position.copy(node.position);
-      node.traverse((o) => {
-        if (!(o instanceof Mesh)) return;
+      for (const o of meshes) {
+        await pause();
         const geometry = o.geometry as BufferGeometry;
         const baked = geometry.attributes.uv;
         if (baked) {
@@ -203,14 +219,13 @@ export async function loadModels(): Promise<Models> {
           o.matrixWorld.clone().premultiply(node.matrixWorld.clone().invert()),
         );
         realSize(geometry);
-        const mesh = new Mesh(
-          geometry,
-          paint((o.material as Mesh["material"] & { name: string }).name),
-        );
+        const key = (o.material as Mesh["material"] & { name: string }).name;
+        const mesh = new Mesh(geometry, paint(key));
         const lamp = [o.name, o.parent?.name ?? ""].find((n) =>
           n.startsWith("led_"),
         );
-        mesh.castShadow = mesh.receiveShadow = !lamp;
+        mesh.receiveShadow = !lamp;
+        mesh.castShadow = !lamp && (!plain || LARGE.has(key));
         mesh.userData.keep = true;
         mesh.raycast = () => {}; // A plain box around the part is tested instead.
         part.add(mesh);
@@ -218,7 +233,7 @@ export async function loadModels(): Promise<Models> {
           mesh.name = lamp;
           lamps[lamp] = mesh;
         }
-      });
+      }
       const size = new Box3().setFromObject(part),
         middle = size.getCenter(new Vector3()).sub(part.position);
       const reach = new Mesh(
@@ -234,15 +249,20 @@ export async function loadModels(): Promise<Models> {
     }
     shapes.set(name, { root, parts, lamps });
   }
-  const [studio] = await Promise.all([
-    again(() => new HDRLoader().loadAsync(studioUrl)),
+  const [studio, floor] = await Promise.all([
+    plain
+      ? loadRoom(roomUrl)
+      : again(() => new HDRLoader().loadAsync(studioUrl)),
+    plain ? picture(floorUrl) : null,
     ...NAMES.map(load),
   ]);
-  studio.mapping = EquirectangularReflectionMapping;
+  if (!plain) studio.mapping = EquirectangularReflectionMapping;
   (await ready).draco.dispose();
   (await tools).forEach((file) => URL.revokeObjectURL(file));
+  if (floor) floor.flipY = false;
   return {
     studio,
+    floor,
     grain,
     worn,
     take(name) {

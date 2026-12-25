@@ -2,6 +2,9 @@
 import { softly } from "../soft";
 import { breathe } from "../breathe";
 import { sendTextures } from "../warm";
+import { loadRoom } from "../room";
+import dayUrl from "../../assets/models/car-day.room?url";
+import nightUrl from "../../assets/models/car-night.room?url";
 import {
   ACESFilmicToneMapping,
   AdditiveBlending,
@@ -33,9 +36,13 @@ export async function cornerCar(
   let day: Texture | null = null,
     dusk: Texture | null = null,
     dark = document.documentElement.dataset.theme === "night";
-  const room = () =>
-    dark ? (dusk ??= studio(renderer, true)) : (day ??= studio(renderer));
-  scene.environment = room();
+  // Phones and tablets get what it reflects ready made.
+  const handheld = matchMedia("(pointer: coarse)").matches;
+  const make = async (night: boolean) =>
+    handheld ? loadRoom(night ? nightUrl : dayUrl) : studio(renderer, night);
+  const room = async () =>
+    dark ? (dusk ??= await make(true)) : (day ??= await make(false));
+  scene.environment = await room();
   await breathe();
   scene.environmentIntensity = 1.1;
   const camera = new PerspectiveCamera(12.5, 1, 1, 60);
@@ -144,9 +151,12 @@ export async function cornerCar(
   draw();
   // The other theme's room, before anybody asks for it.
   setTimeout(async () => {
-    day ??= studio(renderer);
     await breathe();
-    dusk ??= studio(renderer, true);
+    try {
+      day ??= await make(false);
+      await breathe();
+      dusk ??= await make(true);
+    } catch {} // It is tried again when it is needed.
   }, 1500);
   new ResizeObserver(() => {
     size();
@@ -159,9 +169,11 @@ export async function cornerCar(
       draw();
       return { angle, src: canvas.toDataURL(type, 0.9) };
     },
-    night(on: boolean) {
+    async night(on: boolean) {
       dark = on;
-      scene.environment = room();
+      const next = await room().catch(() => scene.environment);
+      if (dark !== on) return;
+      scene.environment = next;
       scene.environmentIntensity = on ? 1.7 : 1.1;
       sun.intensity = on ? 0.5 : 1.1;
       sun.color.set(on ? "#ffc987" : "#fff");

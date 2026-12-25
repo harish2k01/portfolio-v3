@@ -2,6 +2,7 @@
 import {
   ACESFilmicToneMapping,
   BoxGeometry,
+  BufferAttribute,
   BufferGeometry,
   CanvasTexture,
   CatmullRomCurve3,
@@ -49,11 +50,12 @@ import {
   Vector3,
   WebGLRenderer,
   ZeroFactor,
+  type Light,
   type Material,
 } from "three";
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
-import { breathe } from "../breathe";
+import { breathe, steps } from "../breathe";
 import { sendTextures } from "../warm";
 import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
@@ -92,6 +94,9 @@ const FRONT = D / 2 - 5;
 export interface RackOptions {
   open?: boolean;
   reduced?: boolean;
+  /** For phones and tablets: every picture is drawn once, straight to the
+      screen, instead of being developed out of many. */
+  plain?: boolean;
   onPick?: (name: string | null) => void;
   onHover?: (name: string | null) => void;
   /** The shelf with the Pi and the phone went out or in. */
@@ -113,6 +118,8 @@ export interface RackModel {
   setRunning(on: boolean): void;
   resize(): void;
   has(name: string): boolean;
+  /** How it is doing on this device, for the meter. */
+  stats(): Record<string, string | number>;
 }
 
 function print(text: string, height: number, color = "#c9ccd0", weight = 600) {
@@ -157,20 +164,32 @@ export async function createRack(
   renderer.shadowMap.type = PCFShadowMap;
   renderer.toneMapping = ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
+  renderer.info.autoReset = !options.plain; // A frame is several drawings.
   const scene = new Scene();
   const camera = new PerspectiveCamera(20, 1, 10, 1600);
 
   // The surroundings: a real photo studio, seen in every reflection.
-  const pmrem = new PMREMGenerator(renderer);
-  scene.environment = pmrem.fromEquirectangular(models.studio).texture;
-  pmrem.dispose();
+  const plain = !!options.plain;
+  if (plain) scene.environment = models.studio;
+  else {
+    const pmrem = new PMREMGenerator(renderer);
+    scene.environment = pmrem.fromEquirectangular(models.studio).texture;
+    pmrem.dispose();
+  }
   const DAY = 1.0,
     NIGHT = 0.3;
   scene.environmentIntensity = DAY;
   // Two large soft boxes and the room itself. Their positions wander over the
   // whole box while the picture develops.
   const coarse = matchMedia("(pointer: coarse)").matches;
+  type Rig = Record<"key" | "side" | "sky", ReturnType<typeof lamp>> & {
+    bulb: SpotLight;
+    /** What the shadows were last drawn for, and which are still to come. */
+    drawn: string;
+    due: Set<DirectionalLight | SpotLight>;
+  };
   const lamp = (
+    layer: number | null,
     color: string,
     power: number,
     home: [number, number, number],
@@ -178,19 +197,16 @@ export async function createRack(
   ) => {
     const light = new DirectionalLight(color, power);
     light.castShadow = true;
-    light.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
+    light.shadow.mapSize.setScalar(coarse || plain ? 1024 : 2048);
     light.shadow.radius = 5;
     light.shadow.bias = -0.0005;
     light.shadow.normalBias = 0.1;
     light.shadow.camera.near = 10;
     light.shadow.camera.far = 440;
-    light.layers.enableAll();
+    reach(light, layer);
     scene.add(light, light.target);
     return { light, home: new Vector3(...home), size, power };
   };
-  const key = lamp("#fff6ea", 1.75, [-70, 125, 165], 46),
-    side = lamp("#eef4ff", 0.95, [130, 95, 135], 40),
-    sky = lamp("#f7faff", 0, [0, 200, 0], 0);
   const SKY = 3.1;
   const shade = new ShadowMaterial({ opacity: 0.36 });
   const hemi = new HemisphereLight("#f7faff", "#c9c7c2", SKY * 0.36);
@@ -199,16 +215,32 @@ export async function createRack(
   // Night: the lamp over the rack is nearly the only light.
   let dark = false;
   const LAMP = { y: BASE + H + 13, z: FRONT + 22, power: 25000 };
-  const bulb = new SpotLight("#ffb566", 0, 0, 0.95, 1, 1.9);
-  bulb.castShadow = true;
-  bulb.shadow.mapSize.setScalar(coarse ? 1024 : 2048);
-  bulb.shadow.radius = 5;
-  bulb.shadow.bias = -0.0004;
-  bulb.shadow.normalBias = 0.1;
-  bulb.shadow.camera.near = 6;
-  bulb.shadow.camera.far = 220;
-  bulb.layers.enableAll();
-  scene.add(bulb, bulb.target);
+  function hang(layer: number | null) {
+    const bulb = new SpotLight("#ffb566", 0, 0, 0.95, 1, 1.9);
+    bulb.castShadow = true;
+    bulb.shadow.mapSize.setScalar(coarse || plain ? 1024 : 2048);
+    bulb.shadow.radius = 5;
+    bulb.shadow.bias = -0.0004;
+    bulb.shadow.normalBias = 0.1;
+    bulb.shadow.camera.near = 6;
+    bulb.shadow.camera.far = 220;
+    bulb.visible = false;
+    reach(bulb, layer);
+    scene.add(bulb, bulb.target);
+    return bulb;
+  }
+  const rig = (layer: number | null): Rig => ({
+    key: lamp(layer, "#fff6ea", 1.75, [-70, 125, 165], 46),
+    side: lamp(layer, "#eef4ff", 0.95, [130, 95, 135], 40),
+    sky: lamp(layer, "#f7faff", 0, [0, 200, 0], 0),
+    bulb: hang(layer),
+    drawn: "",
+    due: new Set(),
+  });
+  // Without developing, the rack and the machine in front of it have lamps of
+  // their own, so the shadows of one can stay while the other moves.
+  const rigs = plain ? [rig(0), rig(1)] : [rig(null)];
+  let { key, side, sky, bulb } = rigs[0];
   /** Lights whatever is being looked at; `n` picks the sample, 0 is at rest. */
   function light3(centre: Vector3, extent: number, n: number) {
     const [a, b] = sample(n),
@@ -280,14 +312,50 @@ export async function createRack(
     }
     // The rack's shadows only change with its pose, not with the camera.
     const now = wide && !n ? `${pose} ${dark}` : "";
+    if (plain) return;
     renderer.shadowMap.needsUpdate = !now || now !== shaded;
     shaded = now;
+  }
+  // The plain version draws a shadow only when what casts it has moved.
+  const blind = new PerspectiveCamera(1, 1, 0.1, 0.2);
+  blind.position.y = 1e5;
+  /** Draws the shadows, and nothing else, for what is on this layer. */
+  function castShadows(layer: number, now: string, all: boolean) {
+    const mine = rigs[layer];
+    if (now !== mine.drawn) {
+      // The first time, and by another light, nothing old may be seen.
+      if (!mine.drawn) all = true;
+      mine.drawn = now;
+      for (const { light } of [key, side, sky]) mine.due.add(light);
+      if (dark) mine.due.add(bulb);
+    }
+    if (!mine.due.size) return;
+    // One lamp at a time is enough for the large rack: nobody sees the others
+    // follow a moment later.
+    for (const light of mine.due) {
+      light.shadow.needsUpdate = true;
+      mine.due.delete(light);
+      if (!all) break;
+    }
+    renderer.shadowMap.needsUpdate = true;
+    blind.layers.set(MASK + layer);
+    renderer.render(scene, blind);
+  }
+  /** From here on, the lamps are those of the rack or those of the machine. */
+  const use = (layer: number) => ({ key, side, sky, bulb } = rigs[layer]);
+  /** Which layers a lamp shines on. */
+  function reach(light: DirectionalLight | SpotLight, layer: number | null) {
+    light.layers.enableAll();
+    if (layer === null) return;
+    light.layers.set(layer);
+    light.layers.enable(MASK + layer);
+    light.shadow.autoUpdate = false;
   }
   let pose = 0, // changes whenever anything in the rack moves
     shaded = ""; // the pose the shadows were last drawn for
   const shift = new Vector3(),
     UP = new Vector3(0, 1, 0);
-  const developer = createDeveloper(renderer);
+  const developer = plain ? null! : createDeveloper(renderer);
 
   const { grain, worn: wear } = models;
   const std = (
@@ -433,6 +501,8 @@ export async function createRack(
     });
   }
 
+  /** Called between the large pieces, so none of them holds up the page. */
+  const pause = steps();
   await breathe();
   // ---- Cabinet
   const mid = BASE + H / 2;
@@ -754,7 +824,9 @@ export async function createRack(
     lamp2(desk, "led_back_r", rate * 0.8);
     return g;
   }
+  await pause();
   mini("zeus", -FACE / 4, 9, 7);
+  await pause();
   mini("athena", FACE / 4, 9, 8.5);
 
   // Laptop, closed, on a sliding shelf.
@@ -1003,7 +1075,11 @@ export async function createRack(
     place.needsUpdate = true;
   };
 
-  const spareVents = [vent(10, 1), vent(4, 1)];
+  await pause();
+  const spareVents = [vent(10, 1)];
+  await pause();
+  spareVents.push(vent(4, 1));
+  await pause();
 
   // Proxmox host: a four-unit case. Its lid stays behind when it slides out.
   const pveBay = drawer("pve", 0, 4, 38);
@@ -1025,7 +1101,9 @@ export async function createRack(
   lamp2(tower, "led_back_r", 8);
   label(pve, "pve", 16.4, -5.6, 0.18, 1.15);
 
+  await pause();
   vent(8.5, 0.5);
+  await pause();
   vent(7, 0.5);
 
   await breathe();
@@ -1277,6 +1355,7 @@ export async function createRack(
   above.layers.enable(5);
   // And this shows it to the visitor, fading out before the picture ends.
   const floorPaint = new ShaderMaterial({
+    defines: plain ? { READY_MADE: "" } : {},
     transparent: true,
     depthWrite: false,
     uniforms: { map: { value: null }, size: { value: new Vector2(1, 1) } },
@@ -1288,7 +1367,12 @@ export async function createRack(
         vec2 at = gl_FragCoord.xy / size;
         vec2 rim = smoothstep(vec2(0.0), vec2(0.2, 0.16), min(at, 1.0 - at));
         float near = 1.0 - smoothstep(0.26, 0.66, length(vUv * 2.0 - 1.0));
-        gl_FragColor = vec4(0.0, 0.0, 0.0, texture2D(map, vUv).a * near * rim.x * rim.y);
+        #ifdef READY_MADE
+          float dark = texture2D(map, vUv).g * 0.4;
+        #else
+          float dark = texture2D(map, vUv).a;
+        #endif
+        gl_FragColor = vec4(0.0, 0.0, 0.0, dark * near * rim.x * rim.y);
       }`,
   });
   const floor = new Mesh(catcher.geometry, floorPaint);
@@ -1296,13 +1380,14 @@ export async function createRack(
   floor.position.y = ground;
   floor.raycast = () => {};
   scene.add(floor);
+  if (models.floor) floorPaint.uniforms.map.value = models.floor;
   let floorTaken = 0, // samples in the shadow
     floorAt = 0,
     floorIndex = 0,
     floorWas = NaN;
   /** One more sample of the floor's shadow; `fresh` if the lights just moved. */
   function shadeFloor(n: number, lit = false) {
-    if (dark) return;
+    if (dark || plain) return;
     if (!lit) light3(centre, 92, n);
     else renderer.shadowMap.needsUpdate = false;
     floor.visible = false;
@@ -1552,11 +1637,14 @@ export async function createRack(
     shownRack = now;
     paintPhone();
     shareLight();
-    outline(root);
+    outline(root, plain);
   }
 
-  root.children.forEach((child) => bake(child));
-  pointQuickly(root);
+  for (const child of [...root.children]) {
+    await pause();
+    bake(child);
+  }
+  await pointQuickly(root, pause);
   bake(root);
 
   await breathe();
@@ -1578,7 +1666,8 @@ export async function createRack(
     blendDstAlpha: SrcAlphaFactor,
   });
   veilScene.add(new Mesh(new PlaneGeometry(2, 2), veil));
-  let isOpen = !!options.open,
+  // Where there is no room for the door, it is folded right back.
+  let isOpen = plain || !!options.open,
     selected: string | null = null,
     hovered: string | null = null,
     peeked: string | null = null;
@@ -1666,7 +1755,34 @@ export async function createRack(
   let slow = false,
     pace = 0.016,
     counted = 0;
+  // The plain version starts out as sharp as it can, and gives some of that up
+  // if the device cannot keep up. If that does not help, something else is
+  // holding it back, such as a phone saving its battery: then it stays sharp.
+  let share = 1,
+    before = 0,
+    worst = 0;
+  function pacePlain(gap: number) {
+    if (built !== Infinity || gap > 0.2) return;
+    pace += (gap - pace) * 0.04;
+    worst = Math.max(worst * 0.995, gap);
+    if (slow || ++counted < 90 || pace < 0.022) return;
+    counted = 0;
+    if (before && pace > before * 0.88) {
+      share = Math.min(1, share / 0.8);
+      slow = true;
+    } else if (share < 0.6) slow = true;
+    else {
+      before = pace;
+      share *= 0.8;
+    }
+    resize();
+  }
+  /** As sharp as the screen, but never more than a phone can fill in time. */
+  const density = (w: number, h: number) =>
+    share *
+    Math.min(devicePixelRatio, Math.max(1.5, Math.sqrt(2.2e6 / (w * h))));
   function watch(gap: number) {
+    if (plain) return pacePlain(gap);
     if (slow || gap > 0.4 || ++counted < 30) return;
     pace += (gap - pace) * 0.05;
     if (pace < 0.03) return;
@@ -1698,7 +1814,72 @@ export async function createRack(
     blending: NoBlending,
     side: DoubleSide,
   });
-  let onStage = "";
+  // Fades the picture out before its edge, so that light on the floor has no
+  // frame. The page does this for computers, but over something that moves
+  // that costs a phone too much.
+  const rim = new Mesh(
+    new BufferGeometry(),
+    new ShaderMaterial({
+      transparent: true,
+      depthTest: false,
+      depthWrite: false,
+      blending: CustomBlending,
+      blendSrc: ZeroFactor,
+      blendDst: SrcAlphaFactor,
+      blendSrcAlpha: ZeroFactor,
+      blendDstAlpha: SrcAlphaFactor,
+      vertexShader:
+        "varying float at; void main() { at = position.z; gl_Position = vec4(position.xy, 0.0, 1.0); }",
+      fragmentShader:
+        "varying float at; void main() { gl_FragColor = vec4(0.0, 0.0, 0.0, smoothstep(0.0, 1.0, at)); }",
+    }),
+  );
+  rim.frustumCulled = false;
+  {
+    const points: number[] = [];
+    // One strip along each edge: clear on the outside, untouched inside.
+    for (const [across, end, deep] of [
+      [0, -1, 0.12],
+      [0, 1, 0.12],
+      [1, -1, 0.14],
+      [1, 1, 0.1],
+    ]) {
+      const inner = end * (1 - deep);
+      for (const [a, b, z] of [
+        [end, -1, 0],
+        [inner, -1, 1],
+        [end, 1, 0],
+        [end, 1, 0],
+        [inner, -1, 1],
+        [inner, 1, 1],
+      ])
+        points.push(...(across ? [b, a] : [a, b]), z);
+    }
+    rim.geometry.setAttribute(
+      "position",
+      new BufferAttribute(new Float32Array(points), 3),
+    );
+    (rim.material as ShaderMaterial).side = DoubleSide;
+  }
+  const rimScene = new Scene().add(rim);
+  let onStage = "",
+    wasDark = false;
+  /** Shown off like a product: brighter boxes, and more of them reflected, so
+      black plastic and steel keep their shape. */
+  function flatter() {
+    const room = scene.environmentIntensity;
+    if (dark) {
+      scene.environmentIntensity = room * 3.2;
+      side.light.intensity *= 3.4;
+    } else {
+      // The silver laptop and the white Pi need far less than the black ones.
+      const extra = onStage === "hermes" ? 0.05 : onStage === "iris" ? 0.2 : 1;
+      scene.environmentIntensity = room * (1 + 1.1 * extra);
+      key.light.intensity *= 1 + 0.35 * extra;
+      side.light.intensity *= 1 + 0.9 * extra;
+    }
+    return () => (scene.environmentIntensity = room);
+  }
   /** The still parts: the rack, and the machine that is out in front of it. */
   function picture(focus: number, n: number) {
     renderer.setRenderTarget(developer.frame);
@@ -1713,23 +1894,48 @@ export async function createRack(
       renderer.clearDepth();
       camera.layers.set(1);
       light3(stage, radius * 1.7, n);
-      // Shown off like a product: brighter boxes, and more of them reflected,
-      // so black plastic and steel keep their shape.
-      const room = scene.environmentIntensity;
-      if (dark) {
-        scene.environmentIntensity = room * 3.2;
-        side.light.intensity *= 3.4;
-      } else {
-        // The silver laptop and the white Pi need far less than the black ones.
-        const extra =
-          onStage === "hermes" ? 0.05 : onStage === "iris" ? 0.2 : 1;
-        scene.environmentIntensity = room * (1 + 1.1 * extra);
-        key.light.intensity *= 1 + 0.35 * extra;
-        side.light.intensity *= 1 + 0.9 * extra;
-      }
+      const undo = flatter();
       renderer.render(scene, camera);
-      scene.environmentIntensity = room;
+      undo();
     }
+  }
+  /** Everything at once, straight to the screen. */
+  function draw(focus: number) {
+    use(0);
+    renderer.info.reset();
+    renderer.clear();
+    if (focus < 1) {
+      camera.layers.set(0);
+      camera.layers.enable(2);
+      light3(centre, 92, 0);
+      // While a machine leaves, the shadow in its place fades with the rack.
+      if (!focus || !rigs[0].drawn)
+        castShadows(0, `${pose} ${dark}`, dark !== wasDark);
+      wasDark = dark;
+      renderer.render(scene, camera);
+    }
+    if (focus > 0) {
+      renderer.render(veilScene, veilCamera);
+      renderer.clearDepth();
+      camera.layers.set(1);
+      camera.layers.enable(3);
+      use(1);
+      light3(stage, radius * 1.7, 0);
+      const { pivot } = units.get(onStage)!;
+      castShadows(
+        1,
+        [
+          ...pivot.position.toArray(),
+          ...pivot.rotation.toArray(),
+          ...[dark, stage.x, radius, lapLid.rotation.x, piLid.position.y],
+        ].join(),
+        true,
+      );
+      const undo = flatter();
+      renderer.render(scene, camera);
+      undo();
+    }
+    renderer.render(rimScene, veilCamera);
   }
   /** Lights, fans and data on the move, hidden correctly by the still parts. */
   function lively(focus: number) {
@@ -1763,7 +1969,7 @@ export async function createRack(
     wide = isOpen ? 116 : 90,
     openAt = isOpen ? 1 : 0, // the view makes room for the door
     swingPace = 0,
-    fold = 2.3; // how far the door opens, in radians
+    fold = plain ? 4.5 : 2.3; // how far the door opens, in radians
   const smooth = (x: number) => {
     const c = MathUtils.clamp(x, 0, 1);
     return c * c * (3 - 2 * c);
@@ -1776,17 +1982,20 @@ export async function createRack(
   const setLayer = (u: Unit, layer: number) =>
     u.pivot.traverse((o) => {
       if (o.userData.reach) return;
+      if (o.userData.apart) return o.layers.set(MASK + layer);
       o.layers.set(layer + (o.userData.live ? 2 : 0));
       if (o.userData.mask) o.layers.enable(MASK + layer);
     });
   function resize() {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w || !h) return;
-    renderer.setPixelRatio(Math.min(slow ? 1 : 2, devicePixelRatio));
+    renderer.setPixelRatio(
+      plain ? density(w, h) : Math.min(slow ? 1 : 2, devicePixelRatio),
+    );
     renderer.setSize(w, h, false);
     // A new size starts from an empty picture, so never fade from the old one.
     const { width, height } = renderer.domElement;
-    developer.resize(width, height);
+    developer?.resize(width, height);
     floorPaint.uniforms.size.value.set(width, height);
     still = count = ready = 0;
     fresh = 1;
@@ -2095,10 +2304,11 @@ export async function createRack(
     wasLook.copy(look);
     still++;
     if (still < 5) renewing = false;
+    if (rigs[0].due.size) still = Math.min(still, 1);
     const moving = still < 5 || (ready > 0 && !count);
     // At rest only lights and fans move, and 60 pictures a second is plenty.
     rested += real;
-    if (!moving && count >= SAMPLES && !stale && fresh === 1) {
+    if (!moving && (plain || (count >= SAMPLES && !stale && fresh === 1))) {
       if (rested < (coarse || slow ? 0.03 : 0.0155)) return;
     }
     rested = 0;
@@ -2122,7 +2332,8 @@ export async function createRack(
     const stirred = Math.abs(pose - floorWas) > 0.004;
     if (stirred) floorTaken = Math.min(floorTaken, 26);
     floorWas = pose;
-    floor.visible = !dark;
+    floor.visible = !dark && (!plain || !!models.floor);
+    if (plain) return draw(focus);
     if (
       floorTaken < (focus > 0 ? 256 : 64) &&
       (moving || focus > 0) &&
@@ -2185,22 +2396,36 @@ export async function createRack(
     wanted = false;
   /** Builds every program for day or night, without holding up the page. */
   async function programs(night: boolean) {
-    const was = bulb.visible,
-      layers = camera.layers.mask;
-    // Programs depend on the lights and on where they draw to.
-    bulb.visible = night;
-    camera.layers.enableAll();
-    renderer.setRenderTarget(developer.frame);
-    const jobs = [
-      renderer.compileAsync(scene, camera),
-      ...[
+    const jobs: Promise<unknown>[] = [];
+    // The page goes on in between, so everything is put back every time.
+    const compile = (o: Object3D) => {
+      const layers = camera.layers.mask;
+      // Programs depend on the lights and on where they draw to.
+      rigs.forEach(({ bulb }) => (bulb.visible = night));
+      if (plain)
+        camera.layers.set(0); // Everything is built, for one set of lamps.
+      else {
+        camera.layers.enableAll();
+        renderer.setRenderTarget(developer.frame);
+      }
+      jobs.push(renderer.compileAsync(o, camera, scene));
+      renderer.setRenderTarget(null);
+      camera.layers.mask = layers;
+      rigs.forEach(({ bulb }) => (bulb.visible = dark));
+    };
+    const all = [
+      ...scene.children.filter((o) => o !== root && !(o as Light).isLight),
+      ...root.children,
+    ];
+    if (!plain)
+      all.push(
         new Mesh(catcher.geometry, mask),
         new InstancedMesh(catcher.geometry, mask, 1),
-      ].map((o) => renderer.compileAsync(o, camera, scene)),
-    ];
-    renderer.setRenderTarget(null);
-    camera.layers.mask = layers;
-    bulb.visible = was;
+      );
+    for (const o of all) {
+      await pause();
+      compile(o);
+    }
     await Promise.all(jobs).catch(() => {});
   }
   function shareLight() {
@@ -2405,19 +2630,30 @@ export async function createRack(
     if (!press) hover(null);
   });
 
-  // For shoot.ts, which photographs the rack for phones. Never shipped.
+  // For rooms.bake.ts and for measuring. Never shipped.
   if (import.meta.env.DEV)
     Object.assign(canvas, {
       studio: {
         ...{ step, turn, units, leds, glow, lapGlow, lapScreen, cables, fans },
-        ...{ camera, root, pane, over, hover, spin, scene, stage, mid, ground },
+        ...{
+          renderer,
+          floorPaint,
+          camera,
+          root,
+          pane,
+          over,
+          hover,
+          spin,
+          scene,
+          stage,
+          mid,
+          ground,
+        },
         foldDoor(to: number) {
           fold = to;
         },
+        shaded: () => floorTaken,
         done: () => count >= SAMPLES && ready === 1 && fresh === 1,
-        restart() {
-          still = 0;
-        },
       },
     });
 
@@ -2466,7 +2702,7 @@ export async function createRack(
     async prepare() {
       await Promise.all([
         programs(dark),
-        developer.prepare(),
+        developer?.prepare(),
         sendTextures(renderer, scene),
       ]);
       await breathe();
@@ -2479,13 +2715,15 @@ export async function createRack(
         if (o.frustumCulled) whole.push(o);
         o.frustumCulled = false;
         // Not the lamp: one more light would mean other programs for everything.
-        if (o.visible || o === bulb) return;
+        if (o.visible || o instanceof SpotLight) return;
         hidden.push(o);
         o.visible = !(nightOnly as Object3D[]).includes(o);
       });
       camera.layers.enableAll();
-      renderer.setRenderTarget(developer.frame);
+      if (plain) [1, MASK, MASK + 1].forEach((n) => camera.layers.disable(n));
+      if (!plain) renderer.setRenderTarget(developer.frame);
       renderer.render(scene, camera);
+      if (plain) renderer.clear();
       hidden.forEach((o) => (o.visible = false));
       whole.forEach((o) => (o.frustumCulled = true));
       for (let i = 0; i < 6; i++) {
@@ -2525,6 +2763,15 @@ export async function createRack(
       resize();
       if (!running) step(0);
     },
+    stats: () => ({
+      "frames a second": Math.round(1 / pace),
+      "longest frame": `${Math.round(worst * 1000)} ms`,
+      picture: `${renderer.domElement.width} × ${renderer.domElement.height}`,
+      sharpness: `${renderer.getPixelRatio().toFixed(2)} of ${devicePixelRatio}`,
+      triangles: renderer.info.render.triangles,
+      draws: renderer.info.render.calls,
+      errors: renderer.getContext().getError(),
+    }),
     has: (name) => !!units.get(name)?.pivot.visible,
   };
 }

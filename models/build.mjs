@@ -36,10 +36,17 @@ try {
     [0, 1].map(async () => {
       for (let name; (name = queue.shift()); ) {
         console.log(await build(name));
+        const shade = path.join(out, `${name}.webp`);
         await sharp(path.join(work, `${name}.png`))
           .greyscale()
           .webp({ quality: 62 })
-          .toFile(path.join(out, `${name}.webp`));
+          .toFile(shade);
+        // For phones and tablets, which are short of graphics memory.
+        const { width } = await sharp(shade).metadata();
+        await sharp(shade)
+          .resize(width / 2)
+          .webp({ quality: 70 })
+          .toFile(path.join(out, `${name}.half.webp`));
         await copyFile(
           path.join(work, `${name}.glb`),
           path.join(out, `${name}.glb`),

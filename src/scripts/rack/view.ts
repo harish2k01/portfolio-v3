@@ -62,7 +62,7 @@ export function mountRack(
       follow();
     },
   };
-  /** Not even the pictures: show a single one, and let the list do the rest. */
+  /** No 3D at all: show one picture, and let the list do the rest. */
   function flat() {
     attempt++; // Whatever is still on its way comes too late.
     view.model?.setRunning(false);
@@ -109,15 +109,20 @@ export function mountRack(
   });
   hint();
 
-  /** Draws the 3D model here, on the visitor's own graphics card. */
-  async function build() {
+  /** Draws the 3D model here, on the visitor's own graphics card. The plain
+      version needs far less of it, for phones and tablets. */
+  async function build(plain: boolean) {
+    if (plain) root.dataset.plain = "";
     const [{ createRack }, models] = await Promise.all([
       again(() => import("./rack")),
-      again(() => import("./models")).then(({ loadModels }) => loadModels()),
+      again(() => import("./models")).then(({ loadModels }) =>
+        loadModels(plain),
+      ),
     ]);
     const model = await createRack(canvas, models, {
       ...handlers,
       open: reduced && options.open,
+      plain,
     });
     await breathe();
     model.setRack(rack, live);
@@ -125,18 +130,11 @@ export function mountRack(
     await model.prepare();
     return model;
   }
-  /** Shows the same rack in pictures: sharp, and cool in the hand. */
-  async function show() {
-    root.dataset.pictures = "";
-    const { createSpin } = await again(() => import("./spin"));
-    return createSpin(canvas, { ...handlers, night: isNight() });
-  }
   /** Browsers may take the graphics memory back at any moment, also while the
-      rack is still being built. The pictures need little, so go on with those.
-      Phones do it to pages in the background: wait until the page is back, and
-      do not try for ever. */
-  function robbed(pictures: boolean) {
-    if (!pictures) return void start(true);
+      rack is still being built. The plain version needs little, so go on with
+      that. Phones do it to pages in the background: wait until the page is
+      back, and do not try for ever. */
+  function robbed() {
     if (++lost > 4) return flat();
     const resume = () => {
       if (document.hidden) return;
@@ -208,7 +206,7 @@ export function mountRack(
     attempt = 0;
   const pace = () => view.model?.setRunning(seen && !document.hidden);
 
-  async function start(pictures: boolean) {
+  async function start(plain: boolean) {
     const mine = ++attempt;
     view.model?.setRunning(false);
     view.model = null;
@@ -219,8 +217,8 @@ export function mountRack(
         document.fonts.load('600 40px "Geist Variable"'),
         document.fonts.load('500 40px "Geist Mono Variable"'),
       ]).catch(() => {}); // Another font will do.
-      if (pictures && canvas.dataset.used !== undefined) {
-        // A canvas stays with the first kind of drawing it was used for.
+      if (canvas.dataset.used !== undefined) {
+        // A canvas that lost its memory is of no more use.
         const fresh = canvas.cloneNode() as HTMLCanvasElement;
         canvas.replaceWith(fresh);
         canvas = fresh;
@@ -228,10 +226,10 @@ export function mountRack(
       canvas.dataset.used = "";
       canvas.addEventListener(
         "webglcontextlost",
-        () => mine === attempt && robbed(pictures),
+        () => mine === attempt && robbed(),
         { once: true },
       );
-      const model = await within(90, pictures ? show() : build());
+      const model = await within(90, build(plain));
       // It comes together in front of the reader, not before they get here.
       await near("0px", 0.35);
       if (mine !== attempt) return; // Something newer took over.
@@ -249,18 +247,17 @@ export function mountRack(
       sights.observe(canvas);
       pace();
       root.dataset.ready = "";
-      setTimeout(
-        () => (root.dataset.built = ""),
-        reduced || pictures ? 0 : 5400,
-      );
+      setTimeout(() => (root.dataset.built = ""), reduced ? 0 : 5400);
       if (options.open) model.open(true);
       hint();
       if (!reduced) setTimeout(nudge, options.open ? 6500 : 8000);
       if (import.meta.env.DEV) Object.assign(window, { rack: model });
+      if (/[?&]fps\b/.test(location.search))
+        void import("./meter").then(({ meter }) => meter(() => view.model));
     } catch (error) {
       if (mine !== attempt) return;
       console.warn("The rack is not available", error);
-      if (pictures) flat();
+      if (plain) flat();
       else void start(true);
     }
   }
@@ -308,8 +305,8 @@ export function mountRack(
       if (!touched) view.model?.peek(null);
     }, 4200);
   };
-  // Phones and tablets have the screen for a sharp picture, but not the power
-  // to draw it many times a second without getting warm.
+  // Phones and tablets get the same model, drawn in a plainer way: they have to
+  // hold a smooth pace without getting warm.
   const handheld = matchMedia("(pointer: coarse)").matches;
   void near("900px 0px", 0.01).then(() => start(handheld));
   // After a while of looking at a drawing, the finished picture is better.
