@@ -49,7 +49,7 @@ const cards = {
   },
   "og/rack.png": page(
     "Olympus, my homelab",
-    "My homelab, live and in 3D",
+    "Live and in 3D",
     picture("rack-open.webp"),
   ),
   "og/deploy.png": page(

@@ -13,7 +13,8 @@ import {
 import { lastKnown } from "../../lib/rack";
 import { loadModels } from "./models";
 import { createRack } from "./rack";
-import type { Shot } from "../reel";
+import { reliefOf } from "../relief";
+import type { Shot } from "../turntable";
 
 const WIDTH = 620,
   HEIGHT = 580,
@@ -183,11 +184,34 @@ export async function openStudio(night: boolean) {
     return shot;
   }
   const picture = () => canvas.toDataURL("image/png");
+  const relief = reliefOf(studio.scene, camera);
+  const settle = () => {
+    for (let i = 0; i < 40; i++) studio.step(0.1);
+  };
+  /** The distances in one picture, and where it was taken from. */
+  function measure(what: string, angle: number, grid: [number, number]) {
+    if (what === "rack") {
+      model.select(null);
+      studio.turn.rack = studio.turn.rackAt = angle;
+      settle();
+      return {
+        ...relief(grid, studio.ground, null),
+        pivot: [0, studio.mid, 0],
+      };
+    }
+    model.select(what);
+    const unit = studio.units.get(what);
+    studio.turn.unit = studio.turn.unitAt = angle;
+    settle();
+    const floor = studio.stage.y - unit.radius * 0.6;
+    return { ...relief(grid, floor, 1, unit.pivot), pivot: [0, 0, 0] };
+  }
   return {
     lamps,
     names,
     grid: [COLS, ROWS],
     size: [canvas.width, canvas.height],
+    measure,
     /** The rack turned by `angle`; `phase` moves the fans a little. */
     rack(angle: number, phase = 0) {
       model.select(null);

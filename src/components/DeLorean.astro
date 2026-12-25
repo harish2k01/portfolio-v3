@@ -105,7 +105,7 @@ import night from "../assets/spin/car-night.webp";
       const make = matchMedia("(pointer: coarse)").matches
         ? (await again(() => import("../scripts/car/pictures"))).carPictures
         : (await again(() => import("../scripts/car/corner"))).cornerCar;
-      await document.fonts.load('700 40px "Geist Variable"');
+      await document.fonts.load('700 40px "Geist Variable"').catch(() => {});
       car = await make(canvas, reduced.matches, leftAt());
       corner.dataset.ready = "";
       const night = () =>
