@@ -101,20 +101,20 @@ const years =
 
   <section class="container cluster" aria-labelledby="cluster-heading">
     <div class="band">
-      <div class="band-copy" data-rise>
-        <h2 id="cluster-heading">This site runs on my own cluster</h2>
-        <p>
+      <div class="band-copy">
+        <h2 id="cluster-heading" data-rise>This site runs on my own cluster</h2>
+        <p data-rise>
           It’s a Kubernetes homelab running Talos Linux. Every change goes
           through Git and Argo CD, and Grafana tells me when something is off.
         </p>
-        <p>
+        <p data-rise>
           What you see here is live. If a machine goes down, it goes dark here
           too. Take one out to see how busy it is.
         </p>
-        <p class="live" data-live>
+        <p class="live" data-live data-rise>
           <span role="status">Checking on the cluster…</span>
         </p>
-        <div class="actions">
+        <div class="actions" data-rise>
           <a class="button" href="/rack/">Explore the homelab</a>
           <a class="text-link" href="/deploy/">See how I deploy</a>
         </div>
@@ -180,7 +180,7 @@ const years =
         ))
       }
     </ol>
-    <details>
+    <details class="education" data-rise>
       <summary>Education <Icon name="chevron" size={18} /></summary>
       <ul>
         {
@@ -206,19 +206,19 @@ const years =
   <section id="about" class="container section" aria-labelledby="about-heading">
     <div class="about">
       <h2 id="about-heading" data-rise>About me</h2>
-      <div data-rise>
-        <p>
+      <div>
+        <p data-rise>
           I’m an engineer who likes understanding how things work, especially
           when they don’t. My interests sit at the intersection of
           infrastructure, reliability, observability and performance.
         </p>
-        <p>
+        <p data-rise>
           Outside work, I run self-hosted services and a Kubernetes cluster in
           my homelab. It’s a place to experiment with deployments, stateful
           workloads, networking and recovery, and to learn from the parts that
           don’t go to plan.
         </p>
-        <p>
+        <p data-rise>
           I write down what I learn on <a
             class="inline"
             target="_blank"
@@ -226,7 +226,7 @@ const years =
             href={profile.blog}>Harish’s Tech Bytes</a
           >, so the next person has a little less figuring out to do.
         </p>
-        <blockquote>
+        <blockquote data-rise>
           If it works manually, automate it.<br />If it breaks, understand it.
         </blockquote>
       </div>
@@ -243,17 +243,11 @@ const years =
     </div>
     <dl class="skills">
       {
-        [
-          ...skills,
-          {
-            title: "Earlier, in development and testing",
-            items: earlierSkills,
-          },
-        ].map((group) => (
+        skills.map((group) => (
           <div data-rise>
             <dt>{group.title}</dt>
             <dd>
-              <ul>
+              <ul class="pills">
                 {group.items.map((skill) => (
                   <li>{skill}</li>
                 ))}
@@ -263,6 +257,17 @@ const years =
         ))
       }
     </dl>
+    <details class="earlier" data-rise>
+      <summary
+        >Earlier, in development and testing <Icon
+          name="chevron"
+          size={18}
+        /></summary
+      >
+      <ul class="pills">
+        {earlierSkills.map((skill) => <li>{skill}</li>)}
+      </ul>
+    </details>
   </section>
 
   <section
@@ -286,8 +291,8 @@ const years =
       <h2 id="contact-heading">Say hello</h2>
     </div>
     <div class="contact">
-      <div class="write"><ContactForm /></div>
-      <div class="address">
+      <div class="write" data-rise><ContactForm /></div>
+      <div class="address" data-rise>
         <p>Or write to me directly:</p>
         <a class="email" href={`mailto:${profile.email}`}>{profile.email}</a>
         <button
@@ -678,42 +683,29 @@ const years =
     margin-left: auto;
   }
   details {
-    width: min(720px, 100%);
-    margin: 44px auto 0;
     border-block: 1px solid var(--line);
   }
-  summary {
-    display: flex;
-    align-items: center;
-    justify-content: space-between;
-    min-height: 56px;
-    font-weight: 600;
-    cursor: pointer;
-    list-style: none;
+  .education {
+    width: min(720px, 100%);
+    margin: 44px auto 0;
   }
-  summary::-webkit-details-marker {
-    display: none;
-  }
-  details[open] summary :global(svg) {
-    transform: rotate(180deg);
-  }
-  details ul {
+  .education ul {
     padding-bottom: 16px;
   }
-  details li {
+  .education li {
     display: grid;
     grid-template-columns: 130px 1fr;
     gap: 2px 20px;
     padding-block: 10px;
   }
-  details li span {
+  .education li span {
     grid-row: span 2;
     color: var(--soft);
   }
-  details li b {
+  .education li b {
     font-weight: 600;
   }
-  details li a {
+  .education li a {
     justify-self: start;
     color: var(--soft);
   }
@@ -732,12 +724,15 @@ const years =
     padding-top: 6px;
     font-weight: 600;
   }
-  dd ul {
+  .earlier .pills {
+    padding: 6px 0 24px;
+  }
+  .pills {
     display: flex;
     flex-wrap: wrap;
     gap: 8px;
   }
-  dd li {
+  .pills li {
     padding: 6px 14px;
     border: 1px solid var(--line-strong);
     border-radius: 7px;
@@ -846,10 +841,10 @@ const years =
       margin-left: 0;
     }
     .skills > div,
-    details li {
+    .education li {
       grid-template-columns: minmax(0, 1fr);
     }
-    details li span {
+    .education li span {
       grid-row: auto;
     }
   }

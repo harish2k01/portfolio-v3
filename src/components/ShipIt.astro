@@ -21,32 +21,34 @@ const steps = [
 <section id="gitops" class="container section" aria-labelledby="ship-heading">
   <div class="ship" data-ship data-rise="grow">
     <div class="copy">
-      <h2 id="ship-heading">How I update it</h2>
-      <p class="intro">I don’t log in to servers to change things.</p>
+      <h2 id="ship-heading" data-rise>How I update it</h2>
+      <p class="intro" data-rise>I don’t log in to servers to change things.</p>
       <ol>
         {
           steps.map((step, i) => (
-            <li data-step={i}>
+            <li data-step={i} data-rise>
               <span aria-hidden="true">{i + 1}</span>
               {step}
             </li>
           ))
         }
       </ol>
-      <a class="button" href="/deploy/">See how it works</a>
+      <a class="button" href="/deploy/" data-rise>See how it works</a>
     </div>
     <div class="film">
       <div class="flow" aria-hidden="true">
-        <div class="git">
+        <div class="git" data-rise="left">
           <Icon name="branch" size={26} /><b>Git</b><code data-asked>1.0</code>
         </div>
         <i class="wire" data-first></i>
-        <div class="argo"><Icon name="sync" size={30} /><b>Argo CD</b></div>
+        <div class="argo" data-rise="grow">
+          <Icon name="sync" size={30} /><b>Argo CD</b>
+        </div>
         <i class="wire" data-second></i>
         <ul>
           {
             boxes.map(([name, picture]) => (
-              <li>
+              <li data-rise="right">
                 <Image src={picture} alt="" width={200} loading="lazy" />
                 <b>{name}</b>
                 <code>1.0</code>
@@ -55,7 +57,7 @@ const steps = [
           }
         </ul>
       </div>
-      <p class="note">
+      <p class="note" data-rise>
         A simulated example, not my live cluster.
         <button type="button" data-pause hidden>Pause</button>
       </p>

@@ -398,45 +398,90 @@ button {
 [data-reveal="pending"] {
   opacity: 0;
 }
-/* From page to page: the old one steps back, the new one rises into place,
-   and the header stays where it is. */
-@view-transition {
-  navigation: auto;
-}
+/* From page to page: the old one fades exactly where it was left, while the
+   header and the car stay. The new one then arrives block by block. */
 .site-header {
   view-transition-name: header;
 }
-main {
-  view-transition-name: page;
+::view-transition-old(root) {
+  z-index: 1;
+  mix-blend-mode: normal;
+  animation: page-out 0.16s ease-out both;
 }
-::view-transition-old(page) {
-  animation: page-out 0.18s ease-in both;
-}
-::view-transition-new(page) {
-  animation: page-in 0.55s 0.16s cubic-bezier(0.22, 0.8, 0.3, 1) both;
-}
-::view-transition-group(page) {
-  animation-duration: 0.001s;
-}
-.enters main {
-  animation: page-in 0.55s cubic-bezier(0.22, 0.8, 0.3, 1) backwards;
+::view-transition-new(root) {
+  mix-blend-mode: normal;
+  animation: none;
 }
 @keyframes page-out {
   to {
     opacity: 0;
-    transform: translateY(-18px);
   }
 }
-@keyframes page-in {
+/* What is on screen first comes in one block after the other. In plain CSS, so
+   nothing shows up before it starts. Further down, data-rise takes over. */
+@media (prefers-reduced-motion: no-preference) {
+  [data-come] {
+    --from: translateY(24px);
+    animation: block-in 0.7s calc(0.06s + var(--at, 0) * 0.075s)
+      cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  [data-come="left"] {
+    --from: translateX(-40px);
+  }
+  [data-come="right"] {
+    --from: translateX(40px);
+  }
+  [data-come="grow"] {
+    --from: scale(0.95);
+  }
+  .rises [data-rise] {
+    opacity: 0;
+  }
+}
+@keyframes block-in {
   from {
     opacity: 0;
-    transform: translateY(44px);
+    transform: var(--from);
   }
 }
+/* What folds away opens smoothly where the browser can. */
+details {
+  interpolate-size: allow-keywords;
+}
+summary {
+  display: flex;
+  gap: 16px;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 56px;
+  font-weight: 600;
+  cursor: pointer;
+  list-style: none;
+}
+summary::-webkit-details-marker {
+  display: none;
+}
+summary svg {
+  flex: none;
+  transition: rotate 0.35s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+details[open] > summary svg {
+  rotate: 180deg;
+}
+details::details-content {
+  block-size: 0;
+  overflow-y: clip;
+  opacity: 0;
+  transition:
+    block-size 0.35s cubic-bezier(0.2, 0.8, 0.2, 1),
+    opacity 0.3s,
+    content-visibility 0.35s allow-discrete;
+}
+details[open]::details-content {
+  block-size: auto;
+  opacity: 1;
+}
 @media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
-  }
   html {
     scroll-behavior: auto;
   }

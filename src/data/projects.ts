@@ -200,7 +200,7 @@ export const otherProjects = [
     repo: "https://github.com/harish2k01/tech-bytes-playground",
   },
   {
-    name: "Portfolio Next",
+    name: "Portfolio Website - v2",
     category: "Self-hosted applications",
     description:
       "The second version of this portfolio, built with Astro and deployed to Kubernetes through Helm and Argo CD. Tagged releases publish multi-platform images to GHCR; daily article checks rebuild only when content changes and roll out the new image by digest.",
@@ -208,23 +208,7 @@ export const otherProjects = [
     repo: "https://github.com/harish2k01/portfolio-next",
   },
   {
-    name: "PaperVault",
-    category: "Self-hosted applications",
-    description:
-      "Document management with OCR, keyword and semantic search, and evidence-backed answers.",
-    tags: ["FastAPI", "React", "PostgreSQL", "OpenSearch"],
-    repo: "https://github.com/harish2k01/papervault",
-  },
-  {
-    name: "Net Worth Tracker",
-    category: "Self-hosted applications",
-    description:
-      "An authenticated tracker for Indian investments and personal assets, with trade imports and consolidated views.",
-    tags: ["Next.js", "Prisma", "PostgreSQL"],
-    repo: "https://github.com/harish2k01/portfolio-tracker",
-  },
-  {
-    name: "Portfolio Platform",
+    name: "Portfolio Website - v1",
     category: "Earlier work",
     description:
       "My original Astro portfolio, with Docker builds, SonarQube checks, semantic releases, and GitOps deployment updates.",
@@ -253,20 +237,6 @@ export const otherProjects = [
     repo: "https://github.com/harish2k01/Tic-Tac-Toe",
   },
 ];
-
-/** "December 2026", from the repository's last push at build time. */
-export function lastChanged(repo: string) {
-  const month = (activity.repos as Record<string, { month: string }>)[
-    repo.split("/").pop()!
-  ]?.month;
-  return month
-    ? new Date(`${month}-01T00:00:00Z`).toLocaleDateString("en-GB", {
-        month: "long",
-        year: "numeric",
-        timeZone: "UTC",
-      })
-    : null;
-}
 
 /** Public repositories tagged "portfolio" on GitHub that are not listed above. */
 export const taggedProjects = (activity.tagged as Tagged[]).filter(

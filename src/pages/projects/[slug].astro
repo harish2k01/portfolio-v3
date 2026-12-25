@@ -6,7 +6,7 @@ import Diagram from "../../components/Diagram.astro";
 import booking from "../../assets/railwatch/booking-windows.png";
 import routines from "../../assets/railwatch/routines.png";
 import reminders from "../../assets/railwatch/reminders.png";
-import { projects, lastChanged } from "../../data/projects";
+import { projects } from "../../data/projects";
 export function getStaticPaths() {
   return projects.map((project) => ({
     params: { slug: project.slug },
@@ -35,7 +35,6 @@ const shots =
         },
       ]
     : [];
-const changed = lastChanged(project.repo);
 ---
 
 <Layout
@@ -72,12 +71,12 @@ const changed = lastChanged(project.repo);
   ]}
 >
   <article class="container project">
-    <a class="text-link" href="/projects/">All projects</a>
+    <a class="text-link" href="/projects/" data-come>All projects</a>
     <header>
       <div>
-        <h1>{project.name}</h1>
-        <p class="lead">{project.description}</p>
-        <div class="actions">
+        <h1 data-come style="--at: 1">{project.name}</h1>
+        <p class="lead" data-come style="--at: 2">{project.description}</p>
+        <div class="actions" data-come style="--at: 3">
           <a
             class="button"
             target="_blank"
@@ -99,26 +98,18 @@ const changed = lastChanged(project.repo);
           }
         </div>
       </div>
-      <dl>
+      <dl data-come="right" style="--at: 4">
         <div><dt>Built with</dt><dd>{project.tags.join(", ")}</dd></div>
-        {
-          changed && (
-            <div>
-              <dt>Last updated</dt>
-              <dd>{changed}</dd>
-            </div>
-          )
-        }
       </dl>
     </header>
-    <div class="art">
+    <div class="art" data-come="grow" style="--at: 5">
       <Diagram type={project.slug} label={project.drawing} />
     </div>
     {
       shots.length > 0 && (
         <ul class="shots">
           {shots.map((shot) => (
-            <li>
+            <li data-rise>
               <Image src={shot.src} alt={shot.alt} width={360} quality={85} />
             </li>
           ))}
@@ -126,14 +117,19 @@ const changed = lastChanged(project.repo);
       )
     }
     <div class="story">
-      <section><h2>The problem</h2><p>{project.problem}</p></section>
       <section>
-        <h2>How it works</h2>
-        <ul>{project.approach.map((point) => <li>{point}</li>)}</ul>
+        <h2 data-rise>The problem</h2><p data-rise>{project.problem}</p>
       </section>
-      <section><h2>What I took from it</h2><p>{project.takeaway}</p></section>
+      <section>
+        <h2 data-rise>How it works</h2>
+        <ul>{project.approach.map((point) => <li data-rise>{point}</li>)}</ul>
+      </section>
+      <section>
+        <h2 data-rise>What I took from it</h2>
+        <p data-rise>{project.takeaway}</p>
+      </section>
     </div>
-    <a class="next" href={`/projects/${next.slug}/`}
+    <a class="next" data-rise href={`/projects/${next.slug}/`}
       ><span>Next project</span>
       <b>{next.name}</b></a
     >
