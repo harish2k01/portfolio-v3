@@ -1,8 +1,6 @@
 // Shows how smoothly the rack runs, for pages opened with ?fps at the end. A
 // screenshot of it says what a phone I do not have in my hands is up to.
-import type { RackModel } from "./rack";
-
-export function meter(model: () => RackModel | null) {
+export function meter(read: () => Record<string, string | number>) {
   document.querySelector("[data-meter]")?.remove();
   const box = Object.assign(document.createElement("pre"), {
     ariaHidden: "true",
@@ -12,8 +10,7 @@ export function meter(model: () => RackModel | null) {
     "position:fixed;left:8px;bottom:8px;z-index:99;margin:0;padding:8px 10px;border-radius:8px;background:#000c;color:#fff;font:12px/1.5 ui-monospace,monospace;pointer-events:none;white-space:pre-wrap;max-width:80vw";
   document.body.append(box);
   const show = () => {
-    const stats = model()?.stats() ?? { rack: "not running" };
-    box.textContent = Object.entries(stats)
+    box.textContent = Object.entries(read())
       .map(([name, value]) => `${name}: ${value}`)
       .join("\n");
   };

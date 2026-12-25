@@ -1,5 +1,5 @@
 // Puts the 3D rack on a page: loading, tooltips, hints and pausing off screen.
-import { again } from "../again";
+import { again, fontsReady, within } from "../again";
 import { breathe } from "../breathe";
 import type { RackModel, RackOptions } from "./rack";
 import { lastKnown, type Rack } from "../../lib/rack";
@@ -113,12 +113,25 @@ export function mountRack(
       version needs far less of it, for phones and tablets. */
   async function build(plain: boolean) {
     if (plain) root.dataset.plain = "";
-    const [{ createRack }, models] = await Promise.all([
-      again(() => import("./rack")),
-      again(() => import("./models")).then(({ loadModels }) =>
-        loadModels(plain),
-      ),
-    ]);
+    say("fetching the machines");
+    const [{ createRack }, models] = await within(
+      90,
+      Promise.all([
+        again(() => import("./rack")),
+        again(() => import("./models")).then(({ loadModels }) =>
+          loadModels(plain),
+        ),
+      ]),
+    );
+    // From here on everything is on the device, so it should not take long.
+    return within(30, assemble(createRack, models, plain));
+  }
+  async function assemble(
+    createRack: typeof import("./rack").createRack,
+    models: Awaited<ReturnType<typeof import("./models").loadModels>>,
+    plain: boolean,
+  ) {
+    say("building the rack");
     const model = await createRack(canvas, models, {
       ...handlers,
       open: reduced && options.open,
@@ -127,6 +140,8 @@ export function mountRack(
     await breathe();
     model.setRack(rack, live);
     if (isNight()) void model.night(true);
+    say("getting ready to draw");
+    almost = true;
     await model.prepare();
     return model;
   }
@@ -143,17 +158,6 @@ export function mountRack(
     };
     document.addEventListener("visibilitychange", resume);
     resume();
-  }
-  /** Gives up on something that takes too long while the reader is here. */
-  function within<T>(seconds: number, work: Promise<T>) {
-    return new Promise<T>((done, fail) => {
-      const clock = setInterval(() => {
-        if (document.hidden || --seconds > 0) return;
-        clearInterval(clock);
-        fail(new Error("It took too long"));
-      }, 1000);
-      work.then(done, fail).finally(() => clearInterval(clock));
-    });
   }
   const isNight = () => document.documentElement.dataset.theme === "night";
   const handlers: RackOptions = {
@@ -201,22 +205,29 @@ export function mountRack(
         if (!document.hidden && height && inside / height >= share) finish();
       }, 700);
     });
+  /** Where the start has got to, for the meter. */
+  let progress = "";
+  const say = (step: string) =>
+    (progress = `${step}, ${(performance.now() / 1000).toFixed(1)} s, try ${attempt}`);
   let seen = true,
     lost = 0,
+    failed = 0,
+    almost = false,
     attempt = 0;
   const pace = () => view.model?.setRunning(seen && !document.hidden);
 
   async function start(plain: boolean) {
     const mine = ++attempt;
+    almost = false;
     view.model?.setRunning(false);
     view.model = null;
     shelf = false;
     try {
       await (window as { pageArrived?: Promise<void> }).pageArrived;
-      await Promise.all([
-        document.fonts.load('600 40px "Geist Variable"'),
-        document.fonts.load('500 40px "Geist Mono Variable"'),
-      ]).catch(() => {}); // Another font will do.
+      await fontsReady(
+        '600 40px "Geist Variable"',
+        '500 40px "Geist Mono Variable"',
+      );
       if (canvas.dataset.used !== undefined) {
         // A canvas that lost its memory is of no more use.
         const fresh = canvas.cloneNode() as HTMLCanvasElement;
@@ -229,11 +240,15 @@ export function mountRack(
         () => mine === attempt && robbed(),
         { once: true },
       );
-      const model = await within(90, build(plain));
+      const model = await build(plain);
+      say("waiting to be seen");
       // It comes together in front of the reader, not before they get here.
       await near("0px", 0.35);
       if (mine !== attempt) return; // Something newer took over.
       view.model = model;
+      // A photo of the whole rack is already there: do not take it apart.
+      const whole = reduced || "slow" in root.dataset;
+      if (whole) model.finish();
       model.setRack(rack, live);
       if (view.selected) {
         const name = view.selected;
@@ -247,17 +262,22 @@ export function mountRack(
       sights.observe(canvas);
       pace();
       root.dataset.ready = "";
-      setTimeout(() => (root.dataset.built = ""), reduced ? 0 : 5400);
+      setTimeout(() => (root.dataset.built = ""), whole ? 0 : 5400);
       if (options.open) model.open(true);
       hint();
       if (!reduced) setTimeout(nudge, options.open ? 6500 : 8000);
       if (import.meta.env.DEV) Object.assign(window, { rack: model });
-      if (/[?&]fps\b/.test(location.search))
-        void import("./meter").then(({ meter }) => meter(() => view.model));
     } catch (error) {
       if (mine !== attempt) return;
       console.warn("The rack is not available", error);
-      if (plain) flat();
+      // Whatever hangs in there must not hold on to the graphics memory.
+      attempt++;
+      canvas
+        .getContext("webgl2")
+        ?.getExtension("WEBGL_lose_context")
+        ?.loseContext();
+      // What a new visit would do: start over once, with a clean canvas.
+      if (plain && ++failed > 1) flat();
       else void start(true);
     }
   }
@@ -265,8 +285,9 @@ export function mountRack(
     view.model?.resize();
     follow();
   });
-  const sights = new IntersectionObserver(([entry]) => {
-    seen = entry.isIntersecting;
+  const sights = new IntersectionObserver((entries) => {
+    // Several can come at once, and only the last one still holds.
+    seen = entries[entries.length - 1].isIntersecting;
     pace();
   });
   document.addEventListener("visibilitychange", pace);
@@ -309,9 +330,16 @@ export function mountRack(
   // hold a smooth pace without getting warm.
   const handheld = matchMedia("(pointer: coarse)").matches;
   void near("900px 0px", 0.01).then(() => start(handheld));
-  // After a while of looking at a drawing, the finished picture is better.
-  void near("0px", 0.35).then(() =>
-    setTimeout(() => (root.dataset.slow = ""), 7000),
-  );
+  if (/[?&]fps\b/.test(location.search))
+    void import("./meter").then(({ meter }) =>
+      meter(() => view.model?.stats() ?? { rack: progress }),
+    );
+  // After a while of looking at a drawing, the finished picture is better. When
+  // the rack is about to appear, it gets a moment more, to come together.
+  const photo = () => {
+    if (almost) setTimeout(() => (root.dataset.slow = ""), 2500);
+    else root.dataset.slow = "";
+  };
+  void near("0px", 0.35).then(() => setTimeout(photo, 4500));
   return view;
 }

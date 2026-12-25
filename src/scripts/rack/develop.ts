@@ -14,6 +14,7 @@ import {
   type Texture,
   type WebGLRenderer,
 } from "three";
+import { programsReady } from "../again";
 
 const vertexShader =
   "varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }";
@@ -91,9 +92,9 @@ export function createDeveloper(renderer: WebGLRenderer) {
       ] as const) {
         quad.material = material;
         renderer.setRenderTarget(to);
-        const done = renderer.compileAsync(scene, camera);
+        renderer.compile(scene, camera);
         renderer.setRenderTarget(null);
-        await done.catch(() => {});
+        await programsReady(renderer);
       }
     },
     /** Adds the frame of the floor to its average, and hands that back. */

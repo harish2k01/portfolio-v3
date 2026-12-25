@@ -170,8 +170,8 @@ const steps = [
     });
     document.addEventListener("visibilitychange", refresh);
     new IntersectionObserver(
-      ([entry]) => {
-        seen = entry.isIntersecting;
+      (entries) => {
+        seen = entries[entries.length - 1].isIntersecting;
         refresh();
       },
       { threshold: 0.35 },

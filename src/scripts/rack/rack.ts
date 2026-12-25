@@ -56,6 +56,7 @@ import {
 import { RoundedBoxGeometry } from "three/addons/geometries/RoundedBoxGeometry.js";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { breathe, steps } from "../breathe";
+import { programsReady } from "../again";
 import { sendTextures } from "../warm";
 import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
@@ -115,6 +116,8 @@ export interface RackModel {
   prepare(): Promise<void>;
   /** Turns the rack a little further, in radians, as the page scrolls. */
   turn(by: number): void;
+  /** Skips the rest of the assembly. */
+  finish(): void;
   setRunning(on: boolean): void;
   resize(): void;
   has(name: string): boolean;
@@ -2396,7 +2399,6 @@ export async function createRack(
     wanted = false;
   /** Builds every program for day or night, without holding up the page. */
   async function programs(night: boolean) {
-    const jobs: Promise<unknown>[] = [];
     // The page goes on in between, so everything is put back every time.
     const compile = (o: Object3D) => {
       const layers = camera.layers.mask;
@@ -2408,7 +2410,7 @@ export async function createRack(
         camera.layers.enableAll();
         renderer.setRenderTarget(developer.frame);
       }
-      jobs.push(renderer.compileAsync(o, camera, scene));
+      renderer.compile(o, camera, scene);
       renderer.setRenderTarget(null);
       camera.layers.mask = layers;
       rigs.forEach(({ bulb }) => (bulb.visible = dark));
@@ -2426,7 +2428,7 @@ export async function createRack(
       await pause();
       compile(o);
     }
-    await Promise.all(jobs).catch(() => {});
+    await programsReady(renderer);
   }
   function shareLight() {
     scene.traverse((o) => {
@@ -2461,9 +2463,7 @@ export async function createRack(
   void Promise.all([
     document.fonts.load('600 40px "Geist Variable"'),
     document.fonts.load('500 40px "Geist Mono Variable"'),
-  ]).then(() => {
-    paintPhone();
-  });
+  ]).then(paintPhone, () => {});
   let running = false,
     last = 0;
   const loop = (n: number) => {
@@ -2750,6 +2750,9 @@ export async function createRack(
     },
     peek(name) {
       peeked = name;
+    },
+    finish() {
+      if (built !== Infinity) built = DONE;
     },
     setRunning(on) {
       if (on === running) return;

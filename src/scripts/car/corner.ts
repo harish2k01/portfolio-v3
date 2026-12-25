@@ -1,6 +1,7 @@
 // The DeLorean in the corner: a small live 3D view that turns until it is picked.
 import { softly } from "../soft";
 import { breathe } from "../breathe";
+import { programsReady } from "../again";
 import { sendTextures } from "../warm";
 import { loadRoom } from "../room";
 import dayUrl from "../../assets/models/car-day.room?url";
@@ -145,7 +146,8 @@ export async function cornerCar(
   if (import.meta.env.DEV)
     Object.assign(canvas, { studio: { scene, camera, car: car.group } });
   size();
-  await renderer.compileAsync(scene, camera).catch(() => {});
+  renderer.compile(scene, camera);
+  await programsReady(renderer);
   await sendTextures(renderer, scene);
   await breathe();
   draw();
