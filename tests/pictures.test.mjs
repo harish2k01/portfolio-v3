@@ -3,7 +3,9 @@ import { readFile, readdir } from "node:fs/promises";
 import { test } from "node:test";
 
 const folder = new URL("../src/assets/spin/", import.meta.url);
-const packs = (await readdir(folder)).filter((name) => name.endsWith(".bin"));
+const files = (await readdir(folder)).filter((name) => name.endsWith(".bin"));
+const turns = files.filter((name) => name.endsWith(".turn.bin"));
+const packs = files.filter((name) => !turns.includes(name));
 
 async function unpack(name) {
   const file = await readFile(new URL(name, folder)),
@@ -18,7 +20,11 @@ test("everything on show has pictures for day and night", () => {
   const things = "rack switch zeus athena hermes iris phone pve car";
   for (const thing of things.split(" "))
     for (const time of ["day", "night"])
-      assert.ok(packs.includes(`${thing}-${time}.bin`), `${thing}-${time}`);
+      for (const kind of [".bin", ".turn.bin"])
+        assert.ok(
+          files.includes(`${thing}-${time}${kind}`),
+          thing + time + kind,
+        );
 });
 
 for (const name of packs)
@@ -39,6 +45,28 @@ for (const name of packs)
     }
     // Small enough for a phone away from home.
     assert.ok(size < 6_000_000, `${size} bytes`);
+  });
+
+for (const name of turns)
+  test(`${name} fits its finished pictures`, async () => {
+    const { head, pictures, end, size } = await unpack(name);
+    const full = await readFile(new URL(name.replace(".turn", ""), folder));
+    assert.equal(end, size);
+    // The shape of everything comes first, then one picture for every side.
+    assert.equal(pictures.length, head.count + 1);
+    assert.equal(head.mesh.views.length, head.count);
+    assert.ok(head.mesh.near > head.mesh.far && head.mesh.far > 0);
+    for (const view of head.mesh.views) {
+      assert.equal(view.length, 16);
+      assert.ok(view.every(Number.isFinite));
+    }
+    // It asks for finished pictures by their place in the other file.
+    assert.equal(head.fine.length, head.count + head.phases);
+    for (const [at, long] of head.fine) {
+      assert.equal(full.toString("latin1", at, at + 4), "RIFF");
+      assert.equal(full.readUInt32LE(at + 4) + 8, long);
+    }
+    assert.ok(size < 2_500_000, `${size} bytes`);
   });
 
 for (const time of ["day", "night"])

@@ -120,7 +120,7 @@ export function mountRack(
     model.setRack(rack, live);
     if (isNight()) void model.night(true);
     await model.prepare();
-    // Browsers may take the graphics memory back. The pictures need none.
+    // Browsers may take the graphics memory back. The pictures need little.
     canvas.addEventListener("webglcontextlost", () => void start(true), {
       once: true,
     });
@@ -130,7 +130,24 @@ export function mountRack(
   async function show() {
     root.dataset.pictures = "";
     const { createSpin } = await again(() => import("./spin"));
-    return createSpin(canvas, { ...handlers, night: isNight() });
+    const model = await createSpin(canvas, { ...handlers, night: isNight() });
+    // Phones take the memory of pages in the background. Begin again once the
+    // page is back, but not for ever.
+    canvas.addEventListener(
+      "webglcontextlost",
+      () => {
+        if (++lost > 4) return flat();
+        const resume = () => {
+          if (document.hidden) return;
+          document.removeEventListener("visibilitychange", resume);
+          void start(true);
+        };
+        document.addEventListener("visibilitychange", resume);
+        resume();
+      },
+      { once: true },
+    );
+    return model;
   }
   const isNight = () => document.documentElement.dataset.theme === "night";
   const handlers: RackOptions = {
@@ -153,7 +170,8 @@ export function mountRack(
       hint();
     },
   };
-  let seen = true;
+  let seen = true,
+    lost = 0;
   const pace = () => view.model?.setRunning(seen && !document.hidden);
 
   async function start(pictures: boolean) {
@@ -165,7 +183,7 @@ export function mountRack(
       await Promise.all([
         document.fonts.load('600 40px "Geist Variable"'),
         document.fonts.load('500 40px "Geist Mono Variable"'),
-      ]);
+      ]).catch(() => {}); // Another font will do.
       if (pictures && canvas.dataset.used !== undefined) {
         // A canvas stays with the first kind of drawing it was used for.
         const fresh = canvas.cloneNode() as HTMLCanvasElement;
