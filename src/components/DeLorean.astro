@@ -3,8 +3,8 @@ import { Image } from "astro:assets";
 import { versions } from "../data/versions";
 import wide from "../assets/film/wide.mp4";
 import tall from "../assets/film/tall.mp4";
-import day from "../assets/spin/car-day.webp";
-import night from "../assets/spin/car-night.webp";
+import day from "../assets/stills/car-day.webp";
+import night from "../assets/stills/car-night.webp";
 ---
 
 <div class="corner" data-corner>
@@ -72,10 +72,7 @@ import night from "../assets/spin/car-night.webp";
   const trip = document.querySelector<HTMLElement>(".trip")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)");
   let car: Awaited<
-    ReturnType<
-      | typeof import("../scripts/car/corner").cornerCar
-      | typeof import("../scripts/car/pictures").carPictures
-    >
+    ReturnType<typeof import("../scripts/car/corner").cornerCar>
   > | null = null;
   const film = trip.querySelector("video")!;
   const speed = trip.querySelector("b")!;
@@ -83,9 +80,23 @@ import night from "../assets/spin/car-night.webp";
   const GONE = 3.7;
   let stop: (() => void) | null = null;
 
-  /** It rests in a hidden tab, during the film and while it is out of the way. */
+  let seen = true;
+  /** It rests in a hidden tab, during the film and while it is out of sight. */
   const keepGoing = () =>
-    car?.run(!document.hidden && !stop && !("aside" in corner.dataset));
+    car?.run(seen && !document.hidden && !stop && !("aside" in corner.dataset));
+  /** On phones it waits at the end of the page, so there is no hurry. */
+  const near = () =>
+    new Promise<void>((done) => {
+      const watch = new IntersectionObserver(
+        (entries) => {
+          if (!entries.some((entry) => entry.isIntersecting)) return;
+          watch.disconnect();
+          done();
+        },
+        { rootMargin: "700px 0px" },
+      );
+      watch.observe(corner);
+    });
   /** The way it was facing on the page before. */
   function leftAt(): number | undefined {
     try {
@@ -102,11 +113,10 @@ import night from "../assets/spin/car-night.webp";
       );
       for (let i = 0; rack && i < 40 && !("built" in rack.dataset); i++)
         await new Promise((done) => setTimeout(done, 250));
-      const make = matchMedia("(pointer: coarse)").matches
-        ? (await again(() => import("../scripts/car/pictures"))).carPictures
-        : (await again(() => import("../scripts/car/corner"))).cornerCar;
+      if (matchMedia("(pointer: coarse)").matches) await near();
+      const { cornerCar } = await again(() => import("../scripts/car/corner"));
       await document.fonts.load('700 40px "Geist Variable"').catch(() => {});
-      car = await make(canvas, reduced.matches, leftAt());
+      car = await cornerCar(canvas, reduced.matches, leftAt());
       corner.dataset.ready = "";
       const night = () =>
         car!.night(document.documentElement.dataset.theme === "night");
@@ -114,6 +124,10 @@ import night from "../assets/spin/car-night.webp";
       addEventListener("themechange", night);
       if (reduced.matches) return;
       keepGoing();
+      new IntersectionObserver(([entry]) => {
+        seen = entry.isIntersecting;
+        keepGoing();
+      }).observe(corner);
       document.addEventListener("visibilitychange", keepGoing);
       new MutationObserver(keepGoing).observe(corner, {
         attributeFilter: ["data-aside"],

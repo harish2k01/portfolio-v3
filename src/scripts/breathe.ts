@@ -7,3 +7,13 @@ export const breathe = () =>
       done();
     });
   });
+
+/** For long work in small steps: lets the page breathe once enough was done. */
+export function steps(milliseconds = 6) {
+  let since = performance.now();
+  return async () => {
+    if (performance.now() - since < milliseconds) return;
+    await breathe();
+    since = performance.now();
+  };
+}

@@ -33,11 +33,17 @@ function runsOf({ index, attributes: { position } }: BufferGeometry) {
   }
   return { boxes, corners, vertex, position };
 }
-export function pointQuickly(root: Object3D) {
+export async function pointQuickly(root: Object3D, pause: () => Promise<void>) {
+  const meshes: Mesh[] = [];
   root.traverse((mesh) => {
     if (!(mesh instanceof Mesh)) return;
     if (mesh instanceof InstancedMesh && mesh.count > 1) return;
-    if (mesh.geometry.attributes.position.count < 600) return;
+    // The parts of a machine answer as one plain box, and are never asked.
+    if (mesh.userData.keep && mesh.raycast.length === 0) return;
+    if (mesh.geometry.attributes.position.count >= 600) meshes.push(mesh);
+  });
+  for (const mesh of meshes) {
+    await pause();
     const { boxes, corners, vertex, position } = runsOf(mesh.geometry);
     const place = new Matrix4();
     mesh.raycast = (caster: Raycaster, hits: Intersection[]) => {
@@ -67,5 +73,5 @@ export function pointQuickly(root: Object3D) {
       });
       if (best < Infinity) hits.push({ distance: best, point, object: mesh });
     };
-  });
+  }
 }

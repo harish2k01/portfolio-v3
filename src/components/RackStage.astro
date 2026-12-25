@@ -1,7 +1,7 @@
 ---
 import { Image } from "astro:assets";
-import day from "../assets/spin/rack-day.webp";
-import night from "../assets/spin/rack-night.webp";
+import day from "../assets/stills/rack-day.webp";
+import night from "../assets/stills/rack-night.webp";
 import { outline } from "../lib/outline";
 interface Props {
   open?: boolean;
@@ -28,11 +28,15 @@ const { open = false, later = false } = Astro.props;
     ))
   }
   {
-    [false, true].map((night) => {
-      const { box, paths } = outline(open, night);
+    [false, true, false, true].map((night, i) => {
+      const folded = i > 1;
+      const { box, paths } = outline(
+        folded ? "folded" : open ? "open" : "closed",
+        night,
+      );
       return (
         <svg
-          class:list={["plan", night ? "by-night" : "by-day"]}
+          class:list={["plan", night ? "by-night" : "by-day", { folded }]}
           viewBox={box}
           aria-hidden="true"
         >
@@ -85,9 +89,8 @@ const { open = false, later = false } = Astro.props;
       linear-gradient(#0000, #000 5%, #000 95%, #0000);
     mask-composite: intersect;
   }
-  /* The pictures fade by themselves. Over something that moves, a mask costs
-     phones too much. */
-  [data-pictures] canvas {
+  /* Over something that moves, a mask costs phones too much. */
+  [data-plain] canvas {
     mask: none;
   }
   /* The picture is only for browsers that cannot draw the 3D version, so
@@ -164,10 +167,11 @@ const { open = false, later = false } = Astro.props;
     animation-play-state: paused;
   }
   .by-night,
+  .folded,
   :global([data-theme="night"]) .by-day {
     display: none;
   }
-  :global([data-theme="night"]) .by-night {
+  :global([data-theme="night"]) .by-night:not(.folded) {
     display: block;
   }
   .tip {
@@ -231,11 +235,11 @@ const { open = false, later = false } = Astro.props;
   .put-back:hover {
     border-color: var(--ink);
   }
-  /* In pictures: the rack fills the width, with the words below it. */
-  .rack-stage[data-pictures] :is(canvas, img) {
+  /* On phones and tablets the rack fills the width, with the words below it. */
+  .rack-stage[data-plain] :is(canvas, img) {
     height: calc(100% - 52px);
   }
-  [data-pictures] .bar {
+  [data-plain] .bar {
     position: absolute;
     inset: auto 0 0;
     display: flex;
@@ -245,25 +249,20 @@ const { open = false, later = false } = Astro.props;
     height: 52px;
     padding-inline: var(--gutter);
   }
-  [data-pictures] :is(.note, .put-back) {
+  [data-plain] :is(.note, .put-back) {
     position: static;
     transform: none;
   }
   @media (pointer: coarse) {
-    /* One picture stands in right away, until all of them are there. */
-    .rack-stage :is(canvas, img) {
+    .rack-stage :is(canvas, img, .plan) {
       height: calc(100% - 52px);
     }
-    .plan {
-      display: none !important;
+    .rack-stage .plan:not(.folded),
+    :global([data-theme="night"]) .folded.by-day {
+      display: none;
     }
-    canvas {
-      transition: none;
-    }
-    :global([data-theme="night"]) .rack-stage:not([data-ready=""]) .for-night,
-    :global(html:not([data-theme="night"]))
-      .rack-stage:not([data-ready=""])
-      .for-day {
+    :global(html:not([data-theme="night"])) .folded.by-day,
+    :global([data-theme="night"]) .folded.by-night {
       display: block;
     }
   }

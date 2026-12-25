@@ -48,8 +48,9 @@ function join(meshes: Mesh[]) {
     .setIndex(index);
 }
 
-/** Outlines everything new inside `root`. Its own meshes may change shape. */
-export function outline(root: Object3D) {
+/** Outlines everything new inside `root`. Its own meshes may change shape. With
+    `apart`, the outlines are only seen by a camera that looks for them. */
+export function outline(root: Object3D, apart = false) {
   const groups: Object3D[] = [];
   root.traverse((o) => groups.push(o));
   for (const group of groups) {
@@ -80,7 +81,9 @@ export function outline(root: Object3D) {
     shape.castShadow = true;
     shape.raycast = () => {};
     shape.userData.keep = shape.userData.outlined = shape.userData.mask = true;
-    shape.layers.enable(MASK);
+    if (apart) shape.layers.set(MASK);
+    else shape.layers.enable(MASK);
+    shape.userData.apart = apart;
     solid.forEach((mesh) => (mesh.castShadow = false));
     group.add(shape);
   }

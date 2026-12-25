@@ -15,10 +15,14 @@ const LEFT = -30,
 // Where one machine ends and the next begins, in rack units from the bottom.
 const SHELVES = [0, 4, 5, 7, 7.5, 8.5, 9, 10, 11, 12];
 
-export function outline(open: boolean, night: boolean) {
+/** On phones and tablets the door is folded right back, out of the way. */
+export type Door = "closed" | "open" | "folded";
+
+export function outline(door: Door, night: boolean) {
+  const open = door === "open";
   // These follow the camera in scripts/rack/rack.ts.
   const width = open ? 116 : 90,
-    height = night ? 104 : open ? 88 : 98,
+    height = night ? 104 : { closed: 98, open: 88, folded: 93 }[door],
     around = 0.42,
     up = night ? 0.045 : 0.16;
   const goal: Point = [open ? -8 : 0, MID + (night ? 7 : 0.5), 4 * +open];

@@ -18,7 +18,7 @@
     "blog:refresh": "node scripts/blog.mjs --strict",
     "test:unit": "node --test tests/*.test.mjs",
     "asset:og": "node scripts/render-og.mjs",
-    "asset:spin": "node scripts/shoot.mjs"
+    "asset:rooms": "node scripts/rooms.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",
