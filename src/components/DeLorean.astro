@@ -3,6 +3,8 @@ import { Image } from "astro:assets";
 import { versions } from "../data/versions";
 import wide from "../assets/film/wide.mp4";
 import tall from "../assets/film/tall.mp4";
+import day from "../assets/car.webp";
+import night from "../assets/car-night.webp";
 ---
 
 <div class="corner" data-corner>
@@ -28,10 +30,24 @@ import tall from "../assets/film/tall.mp4";
     aria-controls="where"
     aria-label="Take the DeLorean to an older version of this site"
   >
+    <Image class="for-day" src={day} alt="" loading="lazy" data-still />
+    <Image class="for-night" src={night} alt="" loading="lazy" data-still />
     <canvas aria-hidden="true"></canvas>
     <span>Older versions</span>
   </button>
 </div>
+<script is:inline>
+  // The car stands exactly as it did on the page before, until it turns again.
+  try {
+    const left = JSON.parse(sessionStorage.getItem("car"));
+    const now = document.documentElement.dataset.theme || "day";
+    if (left && left.theme === now)
+      document.querySelectorAll("[data-still]").forEach((picture) => {
+        picture.removeAttribute("srcset");
+        picture.src = left.src;
+      });
+  } catch {}
+</script>
 <div
   class="trip"
   role="dialog"
@@ -64,7 +80,17 @@ import tall from "../assets/film/tall.mp4";
   const GONE = 3.7;
   let stop: (() => void) | null = null;
 
-  // The page comes first: the car is fetched once the browser is idle.
+  /** It rests in a hidden tab, during the film and while it is out of the way. */
+  const keepGoing = () =>
+    car?.run(!document.hidden && !stop && !("aside" in corner.dataset));
+  /** The way it was facing on the page before. */
+  function leftAt(): number | undefined {
+    try {
+      return JSON.parse(sessionStorage.getItem("car")!)?.angle;
+    } catch {}
+  }
+
+  // The page comes first: a picture of the car stands in while it is fetched once the browser is idle.
   // Where there is a rack, that comes together first, undisturbed.
   const load = async () => {
     try {
@@ -73,17 +99,27 @@ import tall from "../assets/film/tall.mp4";
         await new Promise((done) => setTimeout(done, 250));
       const { cornerCar } = await again(() => import("../scripts/car/corner"));
       await document.fonts.load('700 40px "Geist Variable"');
-      car = await cornerCar(canvas, reduced.matches);
+      car = await cornerCar(canvas, reduced.matches, leftAt());
       corner.dataset.ready = "";
-      car.run(!document.hidden);
       const night = () =>
         car!.night(document.documentElement.dataset.theme === "night");
       night();
       addEventListener("themechange", night);
       if (reduced.matches) return;
-      document.addEventListener("visibilitychange", () =>
-        car?.run(!document.hidden && !stop),
-      );
+      keepGoing();
+      document.addEventListener("visibilitychange", keepGoing);
+      new MutationObserver(keepGoing).observe(corner, {
+        attributeFilter: ["data-aside"],
+      });
+      addEventListener("pagehide", () => {
+        try {
+          const theme = document.documentElement.dataset.theme || "day";
+          sessionStorage.setItem(
+            "car",
+            JSON.stringify({ ...car!.still(), theme }),
+          );
+        } catch {} // Private windows may refuse: then it starts from the front.
+      });
     } catch {
       corner.dataset.ready = "flat"; // No WebGL: the label still opens the menu.
     }
@@ -248,7 +284,7 @@ import tall from "../assets/film/tall.mp4";
     trip.hidden = true;
     document.documentElement.style.overflow = "";
     others().forEach((el) => (el.inert = false));
-    car?.run(!document.hidden);
+    keepGoing();
     button.focus({ preventScroll: true });
   }
   trip.querySelector("button")!.addEventListener("click", back);
@@ -307,7 +343,8 @@ import tall from "../assets/film/tall.mp4";
       height: 101px;
     }
   }
-  .corner canvas {
+  .corner canvas,
+  .corner > button :global(img) {
     /* The headlight beam fades out instead of stopping at the edge. */
     mask:
       linear-gradient(90deg, #0000, #000 14%, #000 86%, #0000),
@@ -315,11 +352,29 @@ import tall from "../assets/film/tall.mp4";
     mask-composite: intersect;
     width: 100%;
     height: 100%;
-    opacity: 0;
-    transition: opacity 0.5s;
   }
+  .corner canvas {
+    opacity: 0;
+  }
+  .corner > button :global(img) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  .corner :global(.for-night),
+  :global([data-theme="night"]) .corner :global(.for-day) {
+    display: none;
+  }
+  :global([data-theme="night"]) .corner :global(.for-night) {
+    display: block;
+  }
+  /* The live car starts where the picture left off, so this cannot be seen. */
   .corner[data-ready=""] canvas {
     opacity: 1;
+  }
+  .corner[data-ready=""] > button :global(img) {
+    visibility: hidden;
   }
   .corner > button span {
     position: absolute;
