@@ -8,14 +8,16 @@ import {
 } from "../../data/projects";
 const outside = (list: typeof otherProjects | typeof taggedProjects) =>
   list.map((p) => ({ ...p, href: p.repo }));
+const stories = (group: string) =>
+  projects
+    .filter((p) => p.group === group)
+    .map((p) => ({ ...p, href: `/projects/${p.slug}/` }));
 const groups = [
-  {
-    name: "Infrastructure",
-    items: projects.map((p) => ({ ...p, href: `/projects/${p.slug}/` })),
-  },
+  { name: "Infrastructure", items: stories("infrastructure") },
   {
     name: "Apps I built and host",
     items: [
+      ...stories("apps"),
       ...outside(taggedProjects),
       ...outside(
         otherProjects.filter((p) => p.category === "Self-hosted applications"),

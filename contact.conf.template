@@ -1,0 +1,21 @@
+# The contact form. Like the rack feed, the browser only talks to this website;
+# the message goes on to the mail sender (contact/) inside the cluster.
+location = /api/contact {
+    limit_except GET POST { deny all; }
+    client_max_body_size 32k;
+
+    # Looked up per request, so the site still starts when the sender is not there.
+    resolver ${NGINX_LOCAL_RESOLVERS} valid=30s ipv6=off;
+    set $contact "${CONTACT_UPSTREAM}/contact";
+    proxy_pass $contact;
+
+    # Only what the sender needs in order to decide.
+    proxy_pass_request_headers off;
+    proxy_set_header Content-Type $content_type;
+    proxy_set_header Sec-Fetch-Site $http_sec_fetch_site;
+    proxy_set_header X-Visitor $visitor;
+    proxy_connect_timeout 2s;
+    proxy_read_timeout 40s;
+    # Never send a message twice.
+    proxy_next_upstream off;
+}

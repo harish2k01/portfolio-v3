@@ -67,9 +67,32 @@ jobs:
           rack="$(curl -s -o /dev/null -w '%{http_code}' http://localhost:8080/api/rack.json)"
           case "$rack" in 200|502|504) ;; *) echo "Unexpected rack status $rack"; exit 1 ;; esac
           test "$(curl -s -o /dev/null -w '%{http_code}' -X POST http://localhost:8080/api/rack.json)" = "403"
-      - name: Stop test container
+      - name: Verify the contact form's path
+        run: |
+          at=http://localhost:8080/api/contact
+          code() { curl -s -o /dev/null -w '%{http_code}' "$@"; }
+          # Without its mail sender the site carries on, and the form stays hidden.
+          case "$(code $at)" in 502|504) ;; *) echo "Unexpected answer without a sender"; exit 1 ;; esac
+          docker rm -f portfolio-test
+          docker network create portfolio-test
+          docker run -d --name contact-test --network portfolio-test --user 101:101 --read-only --cap-drop ALL --security-opt no-new-privileges --entrypoint /usr/local/bin/contact portfolio:test
+          docker run -d --name portfolio-test --network portfolio-test -p 8080:8080 -e CONTACT_UPSTREAM=http://contact-test:8082 --user 101:101 --read-only --tmpfs /tmp:rw,noexec,nosuid,size=64m --cap-drop ALL --security-opt no-new-privileges portfolio:test
+          for attempt in $(seq 1 20); do
+            if curl -fsS http://localhost:8080/healthz; then break; fi
+            sleep 1
+          done
+          # No password here, so it says it is closed, and NGINX passes on what it needs to know.
+          test "$(curl -fsS $at)" = '{"ready":false}'
+          json='Content-Type: application/json'
+          test "$(code -H "$json" -d '{}' $at)" = 409
+          test "$(code -H "$json" -H 'Sec-Fetch-Site: cross-site' -d '{}' $at)" = 403
+          test "$(code -H 'Content-Type: text/plain' -d '{}' $at)" = 415
+          test "$(code -X DELETE $at)" = 403
+          head -c 40000 /dev/zero | tr '\0' a > /tmp/big
+          test "$(code -H "$json" --data-binary @/tmp/big $at)" = 413
+      - name: Stop test containers
         if: always()
-        run: docker rm -f portfolio-test || true
+        run: docker rm -f portfolio-test contact-test || true
       - name: Build both architectures without QEMU (no push)
         uses: docker/build-push-action@v6
         with:

@@ -12,13 +12,24 @@ ENV SITE_URL=$SITE_URL
 ENV BLOG_MODE=snapshot
 RUN npm run validate
 
+# The contact form's mail sender: one small program without dependencies. It is in
+# the same image, but the cluster runs it on its own, away from the web server.
+FROM --platform=$BUILDPLATFORM golang:1.24-alpine AS contact
+WORKDIR /src
+COPY contact/ ./
+ARG TARGETOS TARGETARCH
+RUN go vet ./... && go test ./... \
+    && CGO_ENABLED=0 GOOS=$TARGETOS GOARCH=$TARGETARCH go build -trimpath -ldflags='-s -w' -o /contact .
+
 FROM nginxinc/nginx-unprivileged:stable-alpine AS runtime
 COPY nginx.conf /etc/nginx/conf.d/default.conf
-COPY rack.conf.template /etc/nginx/templates/rack.conf.template
+COPY rack.conf.template contact.conf.template /etc/nginx/templates/
 # The root filesystem is read-only in the cluster, so the filled-in file goes to /tmp.
 ENV NGINX_ENVSUBST_OUTPUT_DIR=/tmp \
     NGINX_ENTRYPOINT_LOCAL_RESOLVERS=1 \
-    RACK_UPSTREAM=http://olympus-rack.olympus.svc.cluster.local:8081
+    RACK_UPSTREAM=http://olympus-rack.olympus.svc.cluster.local:8081 \
+    CONTACT_UPSTREAM=http://portfolio-v3-contact.portfolio.svc.cluster.local:8082
+COPY --from=contact /contact /usr/local/bin/contact
 COPY --from=build /app/dist /usr/share/nginx/html
 EXPOSE 8080
 HEALTHCHECK --interval=30s --timeout=3s --start-period=5s --retries=3 \

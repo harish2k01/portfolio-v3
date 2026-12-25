@@ -3,11 +3,16 @@ import activity from "./activity.json";
 export interface Project {
   slug: string;
   name: string;
-  headline: string;
-  category: string;
+  group: "infrastructure" | "apps";
+  /** Shown on the homepage. */
+  featured: boolean;
   description: string;
   tags: string[];
   repo: string;
+  /** Somewhere to see or get it, besides the code. */
+  link?: { label: string; url: string };
+  /** What its drawing shows, for people who can't see it. */
+  drawing: string;
   problem: string;
   approach: string[];
   takeaway: string;
@@ -17,20 +22,24 @@ export const projects: Project[] = [
   {
     slug: "homelab-ops",
     name: "Homelab Ops",
-    headline: "GitOps Kubernetes Management",
-    category: "GITOPS / PLATFORM ENGINEERING",
+    group: "infrastructure",
+    featured: true,
     description:
-      "My self-hosted Kubernetes environment, managed declaratively through Git and reconciled by Argo CD. From networking and storage to the applications on top.",
-    tags: ["Kubernetes", "Argo CD", "Helm", "Kustomize"],
+      "Everything my Kubernetes cluster runs, written down in Git and kept in step by Argo CD. More than fifty applications, from networking and storage to this website.",
+    tags: ["Kubernetes", "Argo CD", "Helm", "Kustomize", "Talos Linux"],
     repo: "https://github.com/harish2k01/homelab-ops",
+    link: { label: "Read the handbook", url: "https://docs.harish2k01.in/" },
+    drawing:
+      "Changes go from Git to Argo CD to the cluster, and Argo CD keeps checking that they still match.",
     problem:
-      "A growing collection of self-hosted services needs configuration that can be reviewed, reproduced, and understood. Manual changes make it harder to know what the cluster should be running.",
+      "With this many services, a few changes made by hand are enough to lose track of what should be running. I wanted one place that says so, where every change can be read before it happens.",
     approach: [
-      "Keep Argo CD Applications, Helm values, local charts, and Kustomize resources together in a version-controlled source of truth.",
-      "Use multi-source Argo CD applications to combine upstream charts with repository-managed values.",
-      "Manage shared infrastructure including certificates, network access, distributed storage, and observability alongside the applications.",
-      "Preview affected applications in pull requests, then use an approval-gated apply workflow that waits for sync and health.",
-      "Use encrypted Sealed Secrets where possible, while keeping application configuration declarative.",
+      "Each application is one small file. Argo CD watches the folder they are in, so adding a file deploys an application and removing it takes the application away.",
+      "Merging is the deploy. GitHub never touches the cluster: Argo CD pulls from Git, and puts back anything that was edited by hand.",
+      "Every pull request shows what it would add, change or remove in the live cluster, with a warning when data would be deleted.",
+      "Passwords and keys live in Git too, sealed so that only the cluster can open them.",
+      "Public and private traffic come in through separate gateways. An application is only reachable from the internet if it asks to be, and then through a Cloudflare Tunnel.",
+      "Longhorn keeps two copies of application data on different machines, CloudNativePG looks after most of the databases, and alerts reach me on Discord.",
     ],
     takeaway:
       "This is where I connect the entire operational picture: configuration, delivery, storage, networking, and observability. It gives me a practical environment to explore reliability and recovery.",
@@ -38,63 +47,146 @@ export const projects: Project[] = [
   {
     slug: "helm-charts",
     name: "Helm Charts",
-    headline: "Helm Charts for Kubernetes Applications",
-    category: "KUBERNETES / RELEASE ENGINEERING",
+    group: "infrastructure",
+    featured: true,
     description:
-      "A library of versioned Helm charts for self-hosted applications, distributed through both a traditional Helm repository and the GHCR OCI registry.",
-    tags: ["Helm", "GitHub Actions", "GHCR", "OCI"],
+      "More than thirty Helm charts for self-hosted applications, signed, versioned and open to anyone. My own cluster installs from them too.",
+    tags: ["Helm", "GitHub Actions", "GHCR", "OCI", "Renovate"],
     repo: "https://github.com/harish2k01/helm-charts",
+    link: { label: "Browse the charts", url: "https://charts.harish2k01.in/" },
+    drawing:
+      "One chart is released to two places: a Helm repository on GitHub Pages, and an OCI image in GHCR.",
     problem:
       "A chart that works only in my cluster is difficult for anyone else to use. Reusable packaging needs configurable values, clear versioning, and distribution that fits established Helm workflows.",
     approach: [
-      "Keep personal domains, namespaces, storage classes, and cluster-specific controllers out of chart defaults.",
-      "Publish each chart through a GitHub Pages index and as an OCI artifact in GHCR.",
-      "Attach chart packages to versioned GitHub Releases and publish Helm provenance files for signed packages.",
-      "Cover practical self-hosted workloads across networking, storage, media, monitoring, finance, and security.",
-      "Allow independent releases and multiple installations of a chart through release names and values files.",
+      "A catalog website lists every chart, with search, categories and install commands that are ready to copy.",
+      "Each release goes to two places: a regular Helm repository, and GHCR as an OCI image. The packages are signed, so anyone can check where they came from.",
+      "A published version never changes. A pull request can’t pass until the chart’s version goes up, even when only its readme was edited.",
+      "Renovate watches for new versions of the applications and opens the update. Tests render the charts before I merge it.",
+      "My own domains, namespaces and storage stay out of the defaults, and the same chart can be installed more than once with different settings.",
     ],
     takeaway:
       "The useful engineering work is in the boundaries: separating a reusable chart from the assumptions of the environment that runs it.",
   },
   {
-    slug: "k8s-debug-pod",
-    name: "Kubernetes Debug Pod",
-    headline: "Kubernetes Troubleshooting Toolkit",
-    category: "OPERATIONS / TROUBLESHOOTING",
+    slug: "iris",
+    name: "Iris",
+    group: "apps",
+    featured: true,
     description:
-      "An Ubuntu-based troubleshooting image with networking, process, database, and Kubernetes utilities—packaged for the place where the problem happens.",
-    tags: ["Docker", "Linux", "kubectl", "Multi-arch"],
-    repo: "https://github.com/harish2k01/k8s-debug-pod",
+      "An old Android phone beside my servers that answers one question: does anything need me? It shows a clock, and either “All clear” or what’s wrong.",
+    tags: ["Kotlin", "Jetpack Compose", "Go", "Kubernetes"],
+    repo: "https://github.com/harish2k01/iris",
+    drawing:
+      "A phone shows the time inside a ring of six arcs, one of them raised to show a problem. It gets its news from the cluster.",
     problem:
-      "Minimal application containers often do not include the tools needed to investigate a problem. A dedicated debug image keeps the diagnostic toolbox separate from the application.",
+      "Dashboards are good once I’m already looking. I wanted something I could read from across the room, that stays quiet when all is well and points me the right way when it isn’t.",
     approach: [
-      "Bundle HTTP, TLS, DNS, networking, and process tools such as curl, openssl, dig, tcpdump, and strace.",
-      "Include kubectl, Python, jq, yq, and PostgreSQL, MySQL, and Redis clients for common investigations.",
-      "Build linux/amd64 and linux/arm64 images and publish versioned tags to GHCR.",
-      "Provide a corresponding chart in the Helm library so the image can be deployed as a troubleshooting pod.",
+      "The ring around the clock has six parts: nodes, apps, workloads, services, storage and certificates. A problem makes its part thicker and adds a shape, so it never depends on colour alone.",
+      "Tapping a problem says what is wrong in plain words, what changed in the two hours before it, and where to look next.",
+      "A small Go service inside the cluster follows Kubernetes, Prometheus and Argo CD, and sends the phone updates over one live connection. The phone never holds a key to the cluster.",
+      "When a source goes quiet, Iris says “Unknown”. Missing news is never shown as good news.",
+      "It can restart a workload or sync an application, but only if I switch that on. It asks first and keeps a record.",
+      "The same service feeds the live rack on this website, through a separate read-only port that carries nothing sensitive.",
     ],
     takeaway:
-      "A predictable diagnostic environment helps me focus on the behavior of a system rather than rebuilding a toolbox during an investigation.",
+      "Saying “I don’t know” is a feature. A status display is only worth trusting if it admits when it can’t see.",
   },
   {
     slug: "grafana-dashboards",
     name: "Grafana Dashboards",
-    headline: "Grafana Monitoring Dashboards",
-    category: "OBSERVABILITY / DASHBOARDS",
+    group: "infrastructure",
+    featured: true,
     description:
-      "A curated collection of dashboards for applications, Kubernetes platform services, Proxmox, and Raspberry Pi infrastructure, maintained as reviewable JSON.",
-    tags: ["Grafana", "Prometheus", "Git Sync"],
+      "The dashboards I watch my homelab with, kept as code. Each one answers a question, starting with: is anything wrong right now?",
+    tags: ["Grafana", "Prometheus", "Loki", "JavaScript"],
     repo: "https://github.com/harish2k01/grafana-dashboards",
+    drawing: "Dashboard JSON is reviewed in Git, then shown in Grafana.",
     problem:
       "Dashboards are operational assets too. Keeping them only in a UI makes it easy to lose changes and hard to review or reuse them across environments.",
     approach: [
-      "Organize dashboard JSON into application and server categories, separate from deployment configuration.",
-      "Cover Argo CD, cert-manager, qBittorrent, Uptime Kuma, Proxmox, and Raspberry Pi metrics.",
-      "Keep dashboard UIDs stable and use a folder structure suited to Grafana Git Sync.",
-      "Support manual imports and other provisioning workflows, with datasource mapping adjusted for the target instance.",
+      "The overview comes first, with firing alerts and a line for every machine. From there, each dashboard takes one question: are the disks wearing out, is storage healthy, are my apps up and fast?",
+      "Folders follow the layers of the cluster: hardware, storage, network, applications and monitoring.",
+      "Most of them are written by a script, so every panel names the machines the same way. I change the script, not the JSON.",
+      "Grafana follows the repository, so a merged pull request is all it takes to update a dashboard.",
+      "Logs sit beside the numbers, both from the applications and from Talos Linux itself.",
+      "One dashboard compares the CPU and memory each application reserves with what it really used, and suggests better limits.",
     ],
     takeaway:
       "Putting observability configuration through the same review process as code makes operational knowledge easier to maintain and share.",
+  },
+  {
+    slug: "railwatch",
+    name: "RailWatch",
+    group: "apps",
+    featured: true,
+    description:
+      "A self-hosted planner for regular train journeys in India. It works out when booking opens, reminds me in time, and keeps the tickets in one place.",
+    tags: ["Next.js", "Fastify", "PostgreSQL", "TypeScript"],
+    repo: "https://github.com/harish2k01/railwatch",
+    drawing:
+      "A calendar with a journey every week. The day booking opens is marked, and a line leads from it to the day of travel.",
+    problem:
+      "Train tickets here open weeks ahead, and popular trains fill quickly. If you travel every week, there’s always a booking date to remember and a ticket to find.",
+    approach: [
+      "A routine such as “every Friday” plans its journeys ahead of time, and points out the ones that fall on a holiday or a day off.",
+      "It knows the day and time booking opens, for normal and Tatkal tickets, and reminds me by email, Telegram or a notification.",
+      "Tickets are read in the browser, from the PDF, its QR code or a scan. The originals are encrypted before they are stored, and deleted after a set time.",
+      "It runs as three parts: a web page, a backend and a PostgreSQL database. The browser only ever talks to the web page, which holds no passwords.",
+      "The backend checks what is due every minute. A lock in the database stops two copies from doing the same work, and failed reminders are tried again.",
+      "Merging a change gives it a version, builds the image and passes it to Homelab Ops, where Argo CD deploys it.",
+    ],
+    takeaway:
+      "A reminder that never arrives is worse than having none, so the dull parts matter most: retries, locks, and knowing when something failed.",
+  },
+  {
+    slug: "railwatch-app",
+    name: "RailWatch for Android",
+    group: "apps",
+    featured: true,
+    description:
+      "A private, offline Android app for planning train journeys in India. It knows when booking opens and keeps your tickets, with no account and no server.",
+    tags: ["Kotlin", "Jetpack Compose", "Kotlin Multiplatform", "Android"],
+    repo: "https://github.com/harish2k01/railwatch-app",
+    link: {
+      label: "Get the app",
+      url: "https://github.com/harish2k01/railwatch-app/releases/latest",
+    },
+    drawing:
+      "A phone counts down to the moment booking opens, with a ticket saved below.",
+    problem:
+      "Your travel plans say a lot about you. I wanted a planner that does the whole job on the phone, works on a train with no signal, and doesn’t ask anyone to sign up.",
+    approach: [
+      "It works out when booking opens for every trip, reminds you before, and counts down on the lock screen for the last 15 minutes.",
+      "Share a ticket PDF with it, and it reads the train, coach, berth and PNR, then finds the trip it belongs to.",
+      "Plans and tickets stay on the phone. It only goes online for a PNR check you start yourself, and once a day to see if there’s a new version.",
+      "The planning rules are a separate Kotlin core with its own tests, so another app could be built on them later.",
+      "A label on each pull request decides the next version. The pipeline then tests, builds and signs the app, and publishes it with a checksum.",
+    ],
+    takeaway:
+      "Leaving out the account and the server left out a lot of problems too: nothing to keep running, and very little to ask people to trust.",
+  },
+  {
+    slug: "k8s-debug-pod",
+    name: "Kubernetes Debug Pod",
+    group: "infrastructure",
+    featured: false,
+    description:
+      "An Ubuntu-based troubleshooting image with networking, process, database and Kubernetes tools, ready for the place where the problem happens.",
+    tags: ["Docker", "Linux", "kubectl", "Multi-arch"],
+    repo: "https://github.com/harish2k01/k8s-debug-pod",
+    drawing:
+      "Inside the cluster, a debug pod with dig, curl and tcpdump investigates an app that is failing.",
+    problem:
+      "Minimal application containers often do not include the tools needed to investigate a problem. A dedicated debug image keeps the diagnostic toolbox separate from the application.",
+    approach: [
+      "It has the tools for HTTP, TLS, DNS, networks and processes, such as curl, openssl, dig, tcpdump and strace.",
+      "kubectl, Python, jq, yq, and PostgreSQL, MySQL and Redis clients cover the most common investigations.",
+      "Images for Intel and ARM machines are published to GHCR with every release.",
+      "There’s a chart for it in Helm Charts, so it can be started like any other application.",
+    ],
+    takeaway:
+      "A predictable diagnostic environment helps me focus on the behavior of a system rather than rebuilding a toolbox during an investigation.",
   },
 ];
 
@@ -122,14 +214,6 @@ export const otherProjects = [
       "Document management with OCR, keyword and semantic search, and evidence-backed answers.",
     tags: ["FastAPI", "React", "PostgreSQL", "OpenSearch"],
     repo: "https://github.com/harish2k01/papervault",
-  },
-  {
-    name: "RailWatch",
-    category: "Self-hosted applications",
-    description:
-      "A self-hosted train travel planner for recurring journeys, with calendar and Kanban views, booking reminders, and a private ticket vault with local PDF, QR, and OCR extraction.",
-    tags: ["Next.js", "Fastify", "PostgreSQL", "Docker"],
-    repo: "https://github.com/harish2k01/railwatch",
   },
   {
     name: "Net Worth Tracker",
