@@ -278,6 +278,14 @@ const steps = [
   code[data-tone="busy"] {
     background: #a85f00;
   }
+  /* The name hangs below, so the wires meet the middle of the circle. */
+  .argo {
+    position: relative;
+  }
+  .argo b {
+    position: absolute;
+    top: calc(100% + 6px);
+  }
   .argo :global(svg) {
     box-sizing: content-box;
     padding: 20px;

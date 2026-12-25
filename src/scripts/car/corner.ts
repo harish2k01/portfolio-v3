@@ -19,7 +19,14 @@ import {
 } from "three";
 import { loadCar, groundShadow, roll, studio } from "./car";
 
-export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
+/** Where it starts turning. The still picture in the page shows it like this. */
+const START = -2.45;
+
+export async function cornerCar(
+  canvas: HTMLCanvasElement,
+  reduced: boolean,
+  from = START,
+) {
   const renderer = new WebGLRenderer({ canvas, alpha: true, antialias: true });
   renderer.toneMapping = ACESFilmicToneMapping;
   const scene = new Scene();
@@ -95,7 +102,9 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
     o.visible = false;
     car.group.add(o);
   });
-  let angle = -2.45,
+  // It is small and turns slowly, so it needs few pictures: that saves battery.
+  const gap = matchMedia("(hover: none)").matches ? 30 : 15.5;
+  let angle = from,
     speed = 0.45,
     goal = 0.45,
     running = false,
@@ -117,13 +126,14 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
   };
   const loop = (now: number) => {
     if (!running) return;
+    requestAnimationFrame(loop);
+    if (now - last < gap) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
     speed += (goal - speed) * Math.min(1, dt * 5);
     angle += speed * dt;
     roll(car, -speed * dt * 0.8);
     draw();
-    requestAnimationFrame(loop);
   };
   size();
   await renderer.compileAsync(scene, camera).catch(() => {});
@@ -141,6 +151,11 @@ export async function cornerCar(canvas: HTMLCanvasElement, reduced: boolean) {
     draw();
   }).observe(canvas);
   return {
+    /** The car as it stands now, for the next page to start from. */
+    still() {
+      draw();
+      return { angle, src: canvas.toDataURL("image/webp", 0.9) };
+    },
     night(on: boolean) {
       dark = on;
       scene.environment = room();

@@ -183,9 +183,9 @@ export function mountRack(
       setTimeout(() => (root.dataset.built = ""), reduced ? 0 : 5400);
       if (options.open) model.open(true);
       // Nobody has touched it yet: slide one machine forward and say what to do.
-      let shown = 0;
+      // Once is enough; after that the rack is left in peace.
       const nudge = () => {
-        if (touched || view.selected || shown++ > 2) return;
+        if (touched || view.selected) return;
         model.open(true);
         model.peek("zeus");
         note.dataset.tell = "";
@@ -193,7 +193,6 @@ export function mountRack(
           delete note.dataset.tell;
           if (touched) return;
           model.peek(null);
-          setTimeout(nudge, 7000);
         }, 4200);
       };
       if (!reduced) setTimeout(nudge, options.open ? 6500 : 8000);

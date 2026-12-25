@@ -39,19 +39,20 @@ export function createDeveloper(renderer: WebGLRenderer) {
   const frame = target(4),
     live = target(0);
   let kept = target(0),
-    next = target(0);
+    next = target(0),
+    past = target(0);
   // The clamp keeps one bright glint from leaving a speck in the average.
   const mix = quadShader(
     { a: null as Texture | null, b: null as Texture | null, share: 1 },
     "varying vec2 vUv; uniform sampler2D a; uniform sampler2D b; uniform float share; void main() { gl_FragColor = mix(texture2D(a, vUv), min(texture2D(b, vUv), vec4(3.0)), share); }",
   );
   const show = quadShader(
-    { live: null, done: null, over: null, ready: 0 },
-    `varying vec2 vUv; uniform sampler2D live; uniform sampler2D done; uniform sampler2D over; uniform float ready;
+    { live: null, past: null, done: null, over: null, ready: 0, fresh: 1 },
+    `varying vec2 vUv; uniform sampler2D live; uniform sampler2D past; uniform sampler2D done; uniform sampler2D over; uniform float ready; uniform float fresh;
       float noise(vec2 p) { return fract(52.9829189 * fract(dot(p, vec2(0.06711056, 0.00583715)))) - 0.5; }
       void main() {
         vec4 o = texture2D(over, vUv);
-        vec4 c = o + mix(texture2D(live, vUv), texture2D(done, vUv), ready) * (1.0 - o.a);
+        vec4 c = o + mix(texture2D(live, vUv), mix(texture2D(past, vUv), texture2D(done, vUv), fresh), ready) * (1.0 - o.a);
         gl_FragColor = vec4(c.a > 0.0 ? c.rgb / c.a : vec3(0.0), c.a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
@@ -105,7 +106,7 @@ export function createDeveloper(renderer: WebGLRenderer) {
       return floorKept.texture;
     },
     resize(w: number, h: number) {
-      [frame, live, kept, next].forEach((t) => t.setSize(w, h));
+      [frame, live, kept, next, past].forEach((t) => t.setSize(w, h));
     },
     /** Keeps the frame as the live picture. */
     keep: () => blend(live, 1),
@@ -114,12 +115,21 @@ export function createDeveloper(renderer: WebGLRenderer) {
       blend(next, share);
       [kept, next] = [next, kept];
     },
-    /** Puts it on screen: live to finished by `ready`, the frame on top. */
-    present(ready: number) {
+    /** Sets the finished picture aside, so a new one can develop unseen. */
+    putAside() {
+      [past, kept] = [kept, past];
+    },
+    /**
+     * Puts it on screen: live to finished by `ready`, the one set aside to the
+     * new one by `fresh`, and the frame on top.
+     */
+    present(ready: number, fresh: number) {
       show.uniforms.live.value = live.texture;
+      show.uniforms.past.value = past.texture;
       show.uniforms.done.value = kept.texture;
       show.uniforms.over.value = frame.texture;
       show.uniforms.ready.value = ready;
+      show.uniforms.fresh.value = fresh;
       draw(show, null);
     },
   };

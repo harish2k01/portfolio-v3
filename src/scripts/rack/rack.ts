@@ -860,7 +860,7 @@ export async function createRack(
   const faceMap = new CanvasTexture(face);
   faceMap.colorSpace = SRGBColorSpace;
   faceMap.anisotropy = 8;
-  let todo = 0; // samples left to take after something small changed
+  let stale = false; // something small changed: the picture needs a new one
   let status = { up: 0, total: 0, pods: 0, live: false, healthy: true };
   let minute = "";
   const clock = () =>
@@ -870,7 +870,6 @@ export async function createRack(
       timeZone: "Asia/Kolkata",
     });
   function paintPhone() {
-    todo = 400;
     minute = clock();
     const g = face.getContext("2d")!;
     const good = status.live && status.healthy && status.up === status.total;
@@ -913,6 +912,7 @@ export async function createRack(
       g.fillText(`${status.pods} pods running`, 600, 396);
     } else g.fillText("No live readings", 600, 330);
     faceMap.needsUpdate = true;
+    stale = true;
   }
   /** A flat screen with rounded corners, and the picture across all of it. */
   function screenShape(w: number, h: number, r: number) {
@@ -1542,6 +1542,7 @@ export async function createRack(
     return g;
   }
   const blanks = new Map<string, Group>();
+  let shownRack = "";
   function setRack(rack: Rack, live: boolean) {
     const known = new Set(["zeus", "athena", "hermes", "iris", "pve"]);
     const hosts = new Set(
@@ -1584,6 +1585,10 @@ export async function createRack(
       pods: nodes.reduce((sum, m) => sum + (m.pods ?? 0), 0),
     };
     terminal.update(rack, live);
+    // Most readings change nothing that can be seen in the picture itself.
+    const now = JSON.stringify([[...names], status]);
+    if (now === shownRack) return;
+    shownRack = now;
     paintPhone();
     shareLight();
     outline(root);
@@ -1719,7 +1724,10 @@ export async function createRack(
   let still = 0,
     rested = 0,
     count = 0, // samples in the average
-    ready = 0; // how much of the finished picture shows
+    ready = 0, // how much of the finished picture shows
+    fresh = 1, // how much of it is the new one, not the one set aside
+    renewing = false, // a new one is developing out of sight
+    leaving = false; // it is on its way out, because something starts to move
   const settle = (at: number, to: number, share: number, close = 0.0004) =>
     Math.abs(to - at) < close ? to : at + (to - at) * share;
   // Lays down depth only, and wipes whatever lights it covers.
@@ -1791,7 +1799,9 @@ export async function createRack(
     wasLook = new Vector3(),
     centre = new Vector3(0, mid, 0);
   let radius = 14,
-    wide = isOpen ? 116 : 90;
+    wide = isOpen ? 116 : 90,
+    openAt = isOpen ? 1 : 0, // the view makes room for the door
+    swingPace = 0;
   const smooth = (x: number) => {
     const c = MathUtils.clamp(x, 0, 1);
     return c * c * (3 - 2 * c);
@@ -1817,6 +1827,8 @@ export async function createRack(
     developer.resize(width, height);
     floorPaint.uniforms.size.value.set(width, height);
     still = count = ready = 0;
+    fresh = 1;
+    renewing = false;
     camera.aspect = w / h;
     camera.updateProjectionMatrix();
   }
@@ -1857,16 +1869,22 @@ export async function createRack(
       MathUtils.lerp(cabinet, Math.min(leaf, cabinet * 1.18), turned),
     );
   }
-  function step(dt: number) {
-    time += dt;
+  function step(real: number) {
+    time += real;
+    // The finished picture is a still. Let it fade before anything really
+    // moves, or the rack is seen twice: where it was and where it is now.
+    const dt = leaving ? real * 0.08 : real;
     const snap = first || !!options.reduced;
     const ease = (rate: number) => (snap ? 1 : 1 - Math.exp(-dt * rate));
     assemble(dt);
     const goalSwing = isOpen || arriving() ? 1 : 0;
     if (Math.abs(goalSwing - swing) > 0.0005) {
-      swing += (goalSwing - swing) * ease(3);
+      // A door has weight: it takes a moment to get going.
+      swingPace = Math.min(3.4, swingPace + dt * 14);
+      swing += (goalSwing - swing) * ease(swingPace);
       still = 0;
-    }
+    } else swingPace = 0;
+    openAt = settle(openAt, isOpen ? 1 : 0, ease(swingPace || 3), 0.002);
     door.rotation.y = -swing * 2.3;
 
     // Springs: they arrive a touch too far, then settle, as a real thing would.
@@ -2042,8 +2060,8 @@ export async function createRack(
     );
     // They also work harder when the machine does.
     const heat = 0.75 + (busy.get("pve") ?? 0.15) * 1.6;
-    spin.rotation.y -= dt * 9 * blow * heat;
-    fans.forEach((f) => (f.rotation.z -= dt * 7 * blow * heat));
+    spin.rotation.y -= real * 9 * blow * heat;
+    fans.forEach((f) => (f.rotation.z -= real * 7 * blow * heat));
     (glow.material as MeshStandardMaterial).emissiveIntensity = power;
     if (minute !== clock()) paintPhone();
 
@@ -2058,7 +2076,7 @@ export async function createRack(
     const close = smooth(shelfAt) * (1 - focus);
     const far = MathUtils.lerp(
       Math.max(
-        (dark ? 104 : isOpen ? 88 : 98) / (2 * tan),
+        (dark ? 104 : 98 - 10 * openAt) / (2 * tan),
         spread / (2 * tan * camera.aspect),
       ),
       // Close enough to see, and to tap, the two things on the shelf.
@@ -2066,7 +2084,7 @@ export async function createRack(
       close,
     );
     goal.set(
-      (isOpen ? -8 : 0) * Math.max(0, Math.cos(turn.rackAt)),
+      -8 * openAt * Math.max(0, Math.cos(turn.rackAt)),
       mid + (dark ? 7 : 0.5),
       4 * Math.max(0, Math.cos(turn.rackAt)),
     );
@@ -2109,10 +2127,11 @@ export async function createRack(
     wasEye.copy(eye);
     wasLook.copy(look);
     still++;
+    if (still < 5) renewing = false;
     const moving = still < 5 || (ready > 0 && !count);
     // At rest only lights and fans move, and 60 pictures a second is plenty.
-    rested += dt;
-    if (!moving && count >= SAMPLES && !todo) {
+    rested += real;
+    if (!moving && count >= SAMPLES && !stale && fresh === 1) {
       if (rested < (coarse || slow ? 0.03 : 0.0155)) return;
     }
     rested = 0;
@@ -2145,12 +2164,24 @@ export async function createRack(
       shadeFloor((floorIndex = (floorIndex % 256) + 1));
     if (moving) {
       count = 0;
-      ready = Math.max(0, ready - dt / 0.22);
+      ready = Math.max(0, ready - real / 0.13);
+      leaving = ready > 0;
+      if (!ready) fresh = 1;
+      stale = false;
       camera.clearViewOffset();
       picture(focus, 0);
       developer.keep();
     } else {
-      if (count < SAMPLES || todo > 0) {
+      leaving = false;
+      // The finished picture stays up until the next one is just as good. They
+      // are made of the same samples, so only what really changed is different.
+      if (stale && count >= SAMPLES && ready === 1 && fresh === 1) {
+        stale = false;
+        renewing = true;
+        developer.putAside();
+        count = fresh = 0;
+      }
+      if (count < SAMPLES) {
         const n = ++count,
           { width: pw, height: ph } = developer.frame,
           [jx, jy] = sample(n + 13);
@@ -2168,17 +2199,20 @@ export async function createRack(
         camera.position.add(v);
         camera.lookAt(sharp);
         picture(focus, n);
-        developer.add(Math.max(1 / n, todo > 0 ? 1 / 80 : 0));
+        developer.add(1 / n);
         if (!focus && floorTaken < 256) shadeFloor(n, true);
-        if (todo > 0) todo--;
         camera.position.copy(eye);
         camera.lookAt(look);
         camera.clearViewOffset();
       }
-      if (count >= 48) ready = Math.min(1, ready + dt / 0.7);
+      if (count >= SAMPLES && fresh < 1) {
+        fresh = Math.min(1, fresh + dt / 0.7);
+        if (fresh === 1) renewing = false;
+      }
+      if (count >= 48 && !renewing) ready = Math.min(1, ready + dt / 0.7);
     }
     lively(focus);
-    developer.present(ready);
+    developer.present(ready, fresh);
   }
   let prepared = false,
     wanted = false;
@@ -2309,6 +2343,7 @@ export async function createRack(
       at: e.timeStamp,
     };
     canvas.setPointerCapture(e.pointerId);
+    still = 0; // A drag may follow: be ready to move.
     if (built !== Infinity) built = DONE; // Nobody has to wait for the show.
   });
   canvas.addEventListener("pointermove", (e) => {
