@@ -64,6 +64,7 @@ export function mountRack(
   };
   /** Not even the pictures: show a single one, and let the list do the rest. */
   function flat() {
+    attempt++; // Whatever is still on its way comes too late.
     view.model?.setRunning(false);
     view.model = null;
     root.dataset.ready = "flat";
@@ -122,34 +123,39 @@ export function mountRack(
     model.setRack(rack, live);
     if (isNight()) void model.night(true);
     await model.prepare();
-    // Browsers may take the graphics memory back. The pictures need little.
-    canvas.addEventListener("webglcontextlost", () => void start(true), {
-      once: true,
-    });
     return model;
   }
   /** Shows the same rack in pictures: sharp, and cool in the hand. */
   async function show() {
     root.dataset.pictures = "";
     const { createSpin } = await again(() => import("./spin"));
-    const model = await createSpin(canvas, { ...handlers, night: isNight() });
-    // Phones take the memory of pages in the background. Begin again once the
-    // page is back, but not for ever.
-    canvas.addEventListener(
-      "webglcontextlost",
-      () => {
-        if (++lost > 4) return flat();
-        const resume = () => {
-          if (document.hidden) return;
-          document.removeEventListener("visibilitychange", resume);
-          void start(true);
-        };
-        document.addEventListener("visibilitychange", resume);
-        resume();
-      },
-      { once: true },
-    );
-    return model;
+    return createSpin(canvas, { ...handlers, night: isNight() });
+  }
+  /** Browsers may take the graphics memory back at any moment, also while the
+      rack is still being built. The pictures need little, so go on with those.
+      Phones do it to pages in the background: wait until the page is back, and
+      do not try for ever. */
+  function robbed(pictures: boolean) {
+    if (!pictures) return void start(true);
+    if (++lost > 4) return flat();
+    const resume = () => {
+      if (document.hidden) return;
+      document.removeEventListener("visibilitychange", resume);
+      void start(true);
+    };
+    document.addEventListener("visibilitychange", resume);
+    resume();
+  }
+  /** Gives up on something that takes too long while the reader is here. */
+  function within<T>(seconds: number, work: Promise<T>) {
+    return new Promise<T>((done, fail) => {
+      const clock = setInterval(() => {
+        if (document.hidden || --seconds > 0) return;
+        clearInterval(clock);
+        fail(new Error("It took too long"));
+      }, 1000);
+      work.then(done, fail).finally(() => clearInterval(clock));
+    });
   }
   const isNight = () => document.documentElement.dataset.theme === "night";
   const handlers: RackOptions = {
@@ -176,21 +182,34 @@ export function mountRack(
   const near = (margin: string, share: number) =>
     new Promise<void>((done) => {
       if (!options.later) return done();
+      const finish = () => {
+        watch.disconnect();
+        clearInterval(look);
+        done();
+      };
       const watch = new IntersectionObserver(
         (entries) => {
-          if (entries[entries.length - 1].intersectionRatio < share) return;
-          watch.disconnect();
-          done();
+          if (entries[entries.length - 1].intersectionRatio >= share) finish();
         },
         { rootMargin: margin, threshold: share },
       );
       watch.observe(root);
+      // Some browsers do not report it when the page comes back to the front.
+      const more = parseInt(margin);
+      const look = setInterval(() => {
+        const { top, bottom, height } = root.getBoundingClientRect();
+        const inside =
+          Math.min(bottom, innerHeight + more) - Math.max(top, -more);
+        if (!document.hidden && height && inside / height >= share) finish();
+      }, 700);
     });
   let seen = true,
-    lost = 0;
+    lost = 0,
+    attempt = 0;
   const pace = () => view.model?.setRunning(seen && !document.hidden);
 
   async function start(pictures: boolean) {
+    const mine = ++attempt;
     view.model?.setRunning(false);
     view.model = null;
     shelf = false;
@@ -207,9 +226,15 @@ export function mountRack(
         canvas = fresh;
       }
       canvas.dataset.used = "";
-      const model = await (pictures ? show() : build());
+      canvas.addEventListener(
+        "webglcontextlost",
+        () => mine === attempt && robbed(pictures),
+        { once: true },
+      );
+      const model = await within(90, pictures ? show() : build());
       // It comes together in front of the reader, not before they get here.
       await near("0px", 0.35);
+      if (mine !== attempt) return; // Something newer took over.
       view.model = model;
       model.setRack(rack, live);
       if (view.selected) {
@@ -233,6 +258,7 @@ export function mountRack(
       if (!reduced) setTimeout(nudge, options.open ? 6500 : 8000);
       if (import.meta.env.DEV) Object.assign(window, { rack: model });
     } catch (error) {
+      if (mine !== attempt) return;
       console.warn("The rack is not available", error);
       if (pictures) flat();
       else void start(true);
@@ -286,5 +312,9 @@ export function mountRack(
   // to draw it many times a second without getting warm.
   const handheld = matchMedia("(pointer: coarse)").matches;
   void near("900px 0px", 0.01).then(() => start(handheld));
+  // After a while of looking at a drawing, the finished picture is better.
+  void near("0px", 0.35).then(() =>
+    setTimeout(() => (root.dataset.slow = ""), 7000),
+  );
   return view;
 }
