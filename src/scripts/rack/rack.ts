@@ -57,6 +57,7 @@ import { breathe } from "../breathe";
 import { sendTextures } from "../warm";
 import { createDeveloper, sample } from "./develop";
 import type { Machine3D, Models } from "./models";
+import { clock, drawFace, type FaceStatus } from "./face";
 import { MASK, outline } from "./outline";
 import { pointQuickly } from "./pointing";
 import { realSize, tape } from "./surfaces";
@@ -854,63 +855,23 @@ export async function createRack(
     new Vector3(),
   );
   phone.add(models.take("phone").root);
+  let status: FaceStatus = {
+    up: 0,
+    total: 0,
+    pods: 0,
+    live: false,
+    healthy: true,
+  };
   const face = document.createElement("canvas");
-  face.width = 1200;
-  face.height = 560;
+  drawFace(face, status, "");
   const faceMap = new CanvasTexture(face);
   faceMap.colorSpace = SRGBColorSpace;
   faceMap.anisotropy = 8;
   let stale = false; // something small changed: the picture needs a new one
-  let status = { up: 0, total: 0, pods: 0, live: false, healthy: true };
   let minute = "";
-  const clock = () =>
-    new Date().toLocaleTimeString("en-GB", {
-      hour: "2-digit",
-      minute: "2-digit",
-      timeZone: "Asia/Kolkata",
-    });
   function paintPhone() {
     minute = clock();
-    const g = face.getContext("2d")!;
-    const good = status.live && status.healthy && status.up === status.total;
-    const tone = !status.live ? "#7f8892" : good ? "#37d98a" : "#ffb02e";
-    g.fillStyle = "#000";
-    g.fillRect(0, 0, 1200, 560);
-    g.fillStyle = "#0b0e12";
-    g.beginPath();
-    g.roundRect(4, 4, 1168, 552, 62);
-    g.fill();
-    g.fillStyle = "#000";
-    g.beginPath();
-    g.arc(6, 280, 30, 0, 7);
-    g.fill();
-    const parts = Math.max(1, status.total);
-    g.lineWidth = 18;
-    for (let i = 0; i < parts; i++) {
-      const gap = parts > 1 ? 0.07 : 0,
-        a = (i * Math.PI * 2) / parts - Math.PI / 2;
-      g.strokeStyle = status.live && i >= status.up ? "#ffb02e" : tone;
-      g.beginPath();
-      g.arc(310, 280, 200, a + gap, a + (Math.PI * 2) / parts - gap);
-      g.stroke();
-    }
-    g.fillStyle = "#f3f5f7";
-    g.textAlign = "center";
-    g.font = '600 120px "Geist Variable"';
-    g.fillText(minute, 310, 322);
-    g.textAlign = "left";
-    g.font = '600 76px "Geist Variable"';
-    g.fillText(
-      !status.live ? "No signal" : good ? "All good" : "Needs a look",
-      600,
-      250,
-    );
-    g.fillStyle = "#a3acb6";
-    g.font = '500 46px "Geist Variable"';
-    if (status.live) {
-      g.fillText(`${status.up} of ${status.total} nodes ready`, 600, 330);
-      g.fillText(`${status.pods} pods running`, 600, 396);
-    } else g.fillText("No live readings", 600, 330);
+    drawFace(face, status, minute);
     faceMap.needsUpdate = true;
     stale = true;
   }
@@ -1801,7 +1762,8 @@ export async function createRack(
   let radius = 14,
     wide = isOpen ? 116 : 90,
     openAt = isOpen ? 1 : 0, // the view makes room for the door
-    swingPace = 0;
+    swingPace = 0,
+    fold = 2.3; // how far the door opens, in radians
   const smooth = (x: number) => {
     const c = MathUtils.clamp(x, 0, 1);
     return c * c * (3 - 2 * c);
@@ -1858,7 +1820,7 @@ export async function createRack(
       for (const z of [-D / 2, D / 2]) cabinet = Math.max(cabinet, fit(x, z));
     // From the front the open door may leave the picture; once somebody
     // turns the rack, it is kept in view as well.
-    const open = swing * 2.3;
+    const open = swing * fold;
     const leaf = fit(W * (Math.cos(open) - 0.5), D / 2 + W * Math.sin(open));
     const turned = smooth(
       (Math.abs(Math.sin(turn.rackAt / 2)) * 2 + Math.abs(turn.tipAt) * 2) /
@@ -1884,8 +1846,13 @@ export async function createRack(
       swing += (goalSwing - swing) * ease(swingPace);
       still = 0;
     } else swingPace = 0;
-    openAt = settle(openAt, isOpen ? 1 : 0, ease(swingPace || 3), 0.002);
-    door.rotation.y = -swing * 2.3;
+    openAt = settle(
+      openAt,
+      isOpen && fold < 3 ? 1 : 0,
+      ease(swingPace || 3),
+      0.002,
+    );
+    door.rotation.y = -swing * fold;
 
     // Springs: they arrive a touch too far, then settle, as a real thing would.
     const spring = (
@@ -2067,7 +2034,7 @@ export async function createRack(
 
     // Camera: the whole rack, or the machine that is out.
     const tan = Math.tan(MathUtils.degToRad(camera.fov / 2));
-    wide = settle(wide, isOpen ? 116 : 90, ease(3), 0.02);
+    wide = settle(wide, isOpen && fold < 3 ? 116 : 90, ease(3), 0.02);
     const spread = MathUtils.lerp(
       wide,
       88,
@@ -2076,7 +2043,7 @@ export async function createRack(
     const close = smooth(shelfAt) * (1 - focus);
     const far = MathUtils.lerp(
       Math.max(
-        (dark ? 104 : 98 - 10 * openAt) / (2 * tan),
+        (dark ? 104 : fold > 3 ? 78 : 98 - 10 * openAt) / (2 * tan),
         spread / (2 * tan * camera.aspect),
       ),
       // Close enough to see, and to tap, the two things on the shelf.
@@ -2437,6 +2404,22 @@ export async function createRack(
   canvas.addEventListener("pointerleave", () => {
     if (!press) hover(null);
   });
+
+  // For shoot.ts, which photographs the rack for phones. Never shipped.
+  if (import.meta.env.DEV)
+    Object.assign(canvas, {
+      studio: {
+        ...{ step, turn, units, leds, glow, lapGlow, lapScreen, cables, fans },
+        ...{ camera, root, pane, over, hover, spin },
+        foldDoor(to: number) {
+          fold = to;
+        },
+        done: () => count >= SAMPLES && ready === 1 && fresh === 1,
+        restart() {
+          still = 0;
+        },
+      },
+    });
 
   return {
     open(on) {

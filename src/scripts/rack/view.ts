@@ -1,7 +1,7 @@
 // Puts the 3D rack on a page: loading, tooltips, hints and pausing off screen.
 import { again } from "../again";
 import { breathe } from "../breathe";
-import type { RackModel } from "./rack";
+import type { RackModel, RackOptions } from "./rack";
 import { lastKnown, type Rack } from "../../lib/rack";
 
 export interface RackView {
@@ -20,8 +20,8 @@ export function mountRack(
     onSelect(name: string | null): void;
   },
 ): RackView {
-  const canvas = root.querySelector("canvas")!,
-    tip = root.querySelector<HTMLElement>("[data-tip]")!,
+  let canvas = root.querySelector("canvas")!;
+  const tip = root.querySelector<HTMLElement>("[data-tip]")!,
     note = root.querySelector<HTMLElement>("[data-note]")!;
   const back = root.querySelector<HTMLButtonElement>("[data-back]")!;
   const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
@@ -60,14 +60,15 @@ export function mountRack(
       follow();
     },
   };
-  /** No 3D here: show the picture, and let the list do the rest. */
+  /** Not even the pictures: show a single one, and let the list do the rest. */
   function flat() {
     view.model?.setRunning(false);
     view.model = null;
     root.dataset.ready = "flat";
     root.dataset.built = "";
     back.hidden = tip.hidden = true;
-    note.textContent = "The 3D version didn’t load, so here’s a picture.";
+    note.textContent =
+      "The rest of the rack didn’t load, so here’s one picture.";
   }
   function hint() {
     if (root.dataset.ready === "flat") return;
@@ -77,7 +78,9 @@ export function mountRack(
       ? "Drag to turn it around"
       : shelf
         ? `${touch ? "Tap" : "Click"} iris or the phone to take it out.`
-        : `Drag to look around. ${touch ? "Tap" : "Click"} a machine to take it out.`;
+        : touch
+          ? "Drag to turn. Tap a machine to see it."
+          : "Drag to look around. Click a machine to take it out.";
   }
   function place(el: HTMLElement, name: string, lift: number) {
     const at = view.model?.anchor(name);
@@ -103,105 +106,143 @@ export function mountRack(
   });
   hint();
 
-  async function start() {
+  /** Draws the 3D model here, on the visitor's own graphics card. */
+  async function build() {
+    const [{ createRack }, models] = await Promise.all([
+      again(() => import("./rack")),
+      again(() => import("./models")).then(({ loadModels }) => loadModels()),
+    ]);
+    const model = await createRack(canvas, models, {
+      ...handlers,
+      open: reduced && options.open,
+    });
+    await breathe();
+    model.setRack(rack, live);
+    if (isNight()) void model.night(true);
+    await model.prepare();
+    // Browsers may take the graphics memory back. The pictures need none.
+    canvas.addEventListener("webglcontextlost", () => void start(true), {
+      once: true,
+    });
+    return model;
+  }
+  /** Shows the same rack in pictures: sharp, and cool in the hand. */
+  async function show() {
+    root.dataset.pictures = "";
+    const { createSpin } = await again(() => import("./spin"));
+    return createSpin(canvas, { ...handlers, night: isNight() });
+  }
+  const isNight = () => document.documentElement.dataset.theme === "night";
+  const handlers: RackOptions = {
+    reduced,
+    onPick: (name) => view.select(name),
+    onTouch: () => {
+      touched = true;
+      view.model?.peek(null);
+    },
+    onHover: (name) => {
+      if (name) touched = true;
+      view.model?.peek(null);
+      over = name === "door" ? null : name;
+      if (over === "shelf") label("Shelf", "iris and the phone");
+      else if (over) label(over, options.roleOf(over));
+      follow();
+    },
+    onShelf: (out) => {
+      shelf = out;
+      hint();
+    },
+  };
+  let seen = true;
+  const pace = () => view.model?.setRunning(seen && !document.hidden);
+
+  async function start(pictures: boolean) {
+    view.model?.setRunning(false);
+    view.model = null;
+    shelf = false;
     try {
       await (window as { pageArrived?: Promise<void> }).pageArrived;
-      const [{ createRack }, models] = await Promise.all([
-        again(() => import("./rack")),
-        again(() => import("./models")).then(({ loadModels }) => loadModels()),
+      await Promise.all([
         document.fonts.load('600 40px "Geist Variable"'),
         document.fonts.load('500 40px "Geist Mono Variable"'),
       ]);
-      const model = await createRack(canvas, models, {
-        open: reduced && options.open,
-        reduced,
-        onPick: (name) => view.select(name),
-        onTouch: () => {
-          touched = true;
-          model.peek(null);
-        },
-        onHover: (name) => {
-          if (name) touched = true;
-          model.peek(null);
-          over = name === "door" ? null : name;
-          if (over === "shelf") label("Shelf", "iris and the phone");
-          else if (over) label(over, options.roleOf(over));
-          follow();
-        },
-        onShelf: (out) => {
-          shelf = out;
-          hint();
-        },
-      });
-      await breathe();
-      model.setRack(rack, live);
-      const night = () =>
-        void model.night(document.documentElement.dataset.theme === "night");
-      night();
-      await model.prepare();
+      if (pictures && canvas.dataset.used !== undefined) {
+        // A canvas stays with the first kind of drawing it was used for.
+        const fresh = canvas.cloneNode() as HTMLCanvasElement;
+        canvas.replaceWith(fresh);
+        canvas = fresh;
+      }
+      canvas.dataset.used = "";
+      const model = await (pictures ? show() : build());
       view.model = model;
       model.setRack(rack, live);
-      // The rack turns a little as the page scrolls past it.
-      if (!reduced && !touch)
-        addEventListener(
-          "scroll",
-          () => {
-            const box = canvas.getBoundingClientRect();
-            if (box.bottom > 0)
-              model.turn(Math.min(0.55, (Math.max(0, scrollY) / 900) * 0.55));
-          },
-          { passive: true },
-        );
-      addEventListener("themechange", night);
       if (view.selected) {
         const name = view.selected;
         view.selected = null;
         view.select(name);
         touched = false;
       }
-      new ResizeObserver(() => {
-        model.resize();
-        follow();
-      }).observe(canvas);
-      // Phones may take the graphics memory back while the page is away.
-      canvas.addEventListener("webglcontextlost", flat);
-      let seen = true;
-      const update = () =>
-        model.setRunning(seen && !document.hidden && view.model === model);
-      new IntersectionObserver(([entry]) => {
-        seen = entry.isIntersecting;
-        update();
-      }).observe(canvas);
-      document.addEventListener("visibilitychange", update);
-      update();
-      const track = () => {
-        if (over) follow();
-        requestAnimationFrame(track);
-      };
-      requestAnimationFrame(track);
+      sizes.disconnect();
+      sizes.observe(canvas);
+      sights.disconnect();
+      sights.observe(canvas);
+      pace();
       root.dataset.ready = "";
-      setTimeout(() => (root.dataset.built = ""), reduced ? 0 : 5400);
+      setTimeout(
+        () => (root.dataset.built = ""),
+        reduced || pictures ? 0 : 5400,
+      );
       if (options.open) model.open(true);
-      // Nobody has touched it yet: slide one machine forward and say what to do.
-      // Once is enough; after that the rack is left in peace.
-      const nudge = () => {
-        if (touched || view.selected) return;
-        model.open(true);
-        model.peek("zeus");
-        note.dataset.tell = "";
-        setTimeout(() => {
-          delete note.dataset.tell;
-          if (touched) return;
-          model.peek(null);
-        }, 4200);
-      };
+      hint();
       if (!reduced) setTimeout(nudge, options.open ? 6500 : 8000);
       if (import.meta.env.DEV) Object.assign(window, { rack: model });
     } catch (error) {
-      console.warn("3D view unavailable", error); // No WebGL: the picture and the list remain.
-      flat();
+      console.warn("The rack is not available", error);
+      if (pictures) flat();
+      else void start(true);
     }
   }
-  void start();
+  const sizes = new ResizeObserver(() => {
+    view.model?.resize();
+    follow();
+  });
+  const sights = new IntersectionObserver(([entry]) => {
+    seen = entry.isIntersecting;
+    pace();
+  });
+  document.addEventListener("visibilitychange", pace);
+  addEventListener("themechange", () => void view.model?.night(isNight()));
+  // The rack turns a little as the page scrolls past it.
+  if (!reduced && !touch)
+    addEventListener(
+      "scroll",
+      () => {
+        const box = canvas.getBoundingClientRect();
+        if (box.bottom > 0)
+          view.model?.turn(Math.min(0.55, (Math.max(0, scrollY) / 900) * 0.55));
+      },
+      { passive: true },
+    );
+  const track = () => {
+    if (over) follow();
+    requestAnimationFrame(track);
+  };
+  requestAnimationFrame(track);
+  // Nobody has touched it yet: slide one machine forward and say what to do.
+  // Once is enough; after that the rack is left in peace.
+  const nudge = () => {
+    if (touched || view.selected || !view.model) return;
+    view.model.open(true);
+    view.model.peek("zeus");
+    note.dataset.tell = "";
+    setTimeout(() => {
+      delete note.dataset.tell;
+      if (!touched) view.model?.peek(null);
+    }, 4200);
+  };
+  // Phones and tablets have the screen for a sharp picture, but not the power
+  // to draw it many times a second without getting warm.
+  const handheld = matchMedia("(pointer: coarse)").matches;
+  void start(handheld);
   return view;
 }

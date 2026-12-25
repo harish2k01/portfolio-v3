@@ -360,10 +360,9 @@ button {
   padding-block: 12vh 16vh;
 }
 @media (max-width: 700px) {
-  /* The DeLorean is parked at the right-hand end. */
   .site-footer > div {
     align-content: center;
-    padding-right: 170px;
+    justify-content: space-between;
   }
 }
 @media (max-width: 1060px) {

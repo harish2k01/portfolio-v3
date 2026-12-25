@@ -680,8 +680,9 @@ const years =
       padding-top: 28px;
     }
     .stage-box {
-      height: min(112vw, 560px);
+      height: calc(min(100vw, 680px) * 0.936 + 52px);
       min-height: 0;
+      margin-inline: calc(var(--gutter) * -1);
     }
     .projects {
       grid-template-columns: minmax(0, 1fr);

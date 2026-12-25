@@ -17,7 +17,8 @@
     "prebuild": "node scripts/blog.mjs && node scripts/activity.mjs",
     "blog:refresh": "node scripts/blog.mjs --strict",
     "test:unit": "node --test tests/*.test.mjs",
-    "asset:og": "node scripts/render-og.mjs"
+    "asset:og": "node scripts/render-og.mjs",
+    "asset:spin": "node scripts/shoot.mjs"
   },
   "dependencies": {
     "@fontsource-variable/geist": "^5.3.1",

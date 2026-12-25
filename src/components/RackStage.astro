@@ -1,9 +1,7 @@
 ---
 import { Image } from "astro:assets";
-import poster from "../assets/rack.webp";
-import posterNight from "../assets/rack-night.webp";
-import posterOpen from "../assets/rack-open.webp";
-import posterOpenNight from "../assets/rack-open-night.webp";
+import day from "../assets/spin/rack-day.webp";
+import night from "../assets/spin/rack-night.webp";
 import { outline } from "../lib/outline";
 interface Props {
   open?: boolean;
@@ -14,15 +12,16 @@ const { open = false } = Astro.props;
 <div class="rack-stage" data-rack>
   {
     [
-      { src: open ? posterOpen : poster, of: "for-day" },
-      { src: open ? posterOpenNight : posterNight, of: "for-night" },
+      { src: day, of: "for-day" },
+      { src: night, of: "for-night" },
     ].map(({ src, of }) => (
       <Image
         class={of}
         src={src}
         alt="A black server rack holding a network switch, two HP mini PCs, an HP laptop, a Raspberry Pi in a red case, a phone showing cluster health and a larger server with two fans."
         loading="lazy"
-        width={1100}
+        fetchpriority="high"
+        width={1240}
       />
     ))
   }
@@ -54,8 +53,10 @@ const { open = false } = Astro.props;
   >
   <canvas aria-hidden="true"></canvas>
   <p class="tip" data-tip aria-hidden="true" hidden></p>
-  <button type="button" class="put-back" data-back hidden>Put it back</button>
-  <p class="note" data-note></p>
+  <div class="bar">
+    <button type="button" class="put-back" data-back hidden>Put it back</button>
+    <p class="note" data-note></p>
+  </div>
 </div>
 
 <style>
@@ -92,6 +93,9 @@ const { open = false } = Astro.props;
   :global([data-theme="night"]) [data-ready="flat"] .for-night,
   :global(html:not([data-theme="night"])) [data-ready="flat"] .for-day {
     display: block;
+  }
+  .bar {
+    display: contents;
   }
   canvas {
     opacity: 0;
@@ -206,5 +210,41 @@ const { open = false } = Astro.props;
   }
   .put-back:hover {
     border-color: var(--ink);
+  }
+  /* In pictures: the rack fills the width, with the words below it. */
+  .rack-stage[data-pictures] :is(canvas, img) {
+    height: calc(100% - 52px);
+  }
+  [data-pictures] .bar {
+    position: absolute;
+    inset: auto 0 0;
+    display: flex;
+    gap: 16px;
+    align-items: center;
+    justify-content: center;
+    height: 52px;
+    padding-inline: var(--gutter);
+  }
+  [data-pictures] :is(.note, .put-back) {
+    position: static;
+    transform: none;
+  }
+  @media (pointer: coarse) {
+    /* One picture stands in right away, until all of them are there. */
+    .rack-stage :is(canvas, img) {
+      height: calc(100% - 52px);
+    }
+    .plan {
+      display: none !important;
+    }
+    canvas {
+      transition: none;
+    }
+    :global([data-theme="night"]) .rack-stage:not([data-ready=""]) .for-night,
+    :global(html:not([data-theme="night"]))
+      .rack-stage:not([data-ready=""])
+      .for-day {
+      display: block;
+    }
   }
 </style>
