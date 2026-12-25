@@ -400,9 +400,6 @@ button {
 }
 /* From page to page: the old one fades exactly where it was left, while the
    header and the car stay. The new one then arrives block by block. */
-@view-transition {
-  navigation: auto;
-}
 .site-header {
   view-transition-name: header;
 }
@@ -485,9 +482,6 @@ details[open]::details-content {
   opacity: 1;
 }
 @media (prefers-reduced-motion: reduce) {
-  @view-transition {
-    navigation: none;
-  }
   html {
     scroll-behavior: auto;
   }

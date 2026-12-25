@@ -85,6 +85,20 @@ const nav = [
         <script is:inline type="application/ld+json" set:html={structured} />
       )
     }
+    {
+      /* In the page itself: Chrome may decide whether to animate the page
+         change before the stylesheet has arrived. */
+    }
+    <style is:inline>
+      @view-transition {
+        navigation: auto;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        @view-transition {
+          navigation: none;
+        }
+      }
+    </style>
     <script is:inline>
       // Before the first paint, so night never starts with a white flash.
       try {
@@ -96,12 +110,10 @@ const nav = [
       } catch {}
       // Blocks further down stay hidden until the script below shows them one
       // by one. Should it never arrive, they simply appear.
-      if (!matchMedia("(prefers-reduced-motion: reduce)").matches) {
-        document.documentElement.classList.add("rises");
-        setTimeout(function () {
-          document.documentElement.classList.remove("rises");
-        }, 4000);
-      }
+      document.documentElement.classList.add("rises");
+      setTimeout(function () {
+        document.documentElement.classList.remove("rises");
+      }, 4000);
       // Heavy work waits until the page has come in after a page change.
       window.pageArrived = new Promise(function (done) {
         if (!("onpagereveal" in window)) return done();
