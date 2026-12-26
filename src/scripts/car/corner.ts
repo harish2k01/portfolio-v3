@@ -114,9 +114,11 @@ export async function cornerCar(
   const gap = matchMedia("(hover: none)").matches ? 30 : 15.5;
   let angle = from,
     speed = 0.45,
-    goal = 0.45,
+    hurried = false,
+    resting = false,
     running = false,
     last = 0;
+  const goal = () => (resting ? 0 : hurried ? 1.5 : 0.45);
   const size = () => {
     const { clientWidth: w, clientHeight: h } = canvas;
     if (!w) return;
@@ -138,10 +140,11 @@ export async function cornerCar(
     if (now - last < gap) return;
     const dt = Math.min(0.05, (now - last) / 1000);
     last = now;
-    speed += (goal - speed) * Math.min(1, dt * 5);
+    speed += (goal() - speed) * Math.min(1, dt * 5);
     angle += speed * dt;
     roll(car, -speed * dt * 0.8);
     draw();
+    if (resting && speed < 0.01) running = false; // Rolled to a stop.
   };
   if (import.meta.env.DEV)
     Object.assign(canvas, { studio: { scene, camera, car: car.group } });
@@ -184,11 +187,18 @@ export async function cornerCar(
       draw();
     },
     hurry(on: boolean) {
-      goal = on ? 1.5 : 0.45;
+      hurried = on;
       car.charge(on ? 0.5 : 0);
       car.beams(dark ? 0.7 : on ? 0.4 : 0);
+      if (!running) draw();
+    },
+    /** Rolls to a stop and stays there, or may turn again. */
+    rest(on: boolean) {
+      resting = on;
+      if (on && !running) speed = 0;
     },
     run(on: boolean) {
+      if (resting && speed < 0.01) on = false;
       if (reduced || on === running) return;
       running = on;
       if (on) {

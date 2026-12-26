@@ -16,6 +16,8 @@
   --sans: "Geist Variable", "Geist Stand-in", system-ui, sans-serif;
   /* The menu, skills, dates and other small labels. Text to read is 1rem. */
   --small: 0.9375rem;
+  /* Lines of about 75 characters are the easiest to read. */
+  --measure: 51ch;
   --mono: "Geist Mono Variable", ui-monospace, monospace;
   --gutter: clamp(20px, 4vw, 48px);
 }
@@ -163,7 +165,7 @@ button {
   }
 }
 .lead {
-  max-width: 56ch;
+  max-width: var(--measure);
   color: var(--soft);
   font-size: 1.125rem;
   line-height: 1.5;

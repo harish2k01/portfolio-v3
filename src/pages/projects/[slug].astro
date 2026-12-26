@@ -172,7 +172,7 @@ const sizes = {
       {
         pictures && (
           <figure class:list={["shots", pictures.shape]}>
-            <ul>
+            <ul data-swipe>
               {pictures.shots.map((shot) => (
                 <li data-rise>
                   <Image
@@ -211,6 +211,22 @@ const sizes = {
     >
   </article>
 </Layout>
+
+<script>
+  // Where the pictures scroll sideways, the arrow keys must be able to do it too.
+  const row = document.querySelector<HTMLElement>("[data-swipe]");
+  if (row)
+    new ResizeObserver(() => {
+      const scrolls = row.scrollWidth > row.clientWidth + 1;
+      if (scrolls) {
+        row.tabIndex = 0;
+        row.setAttribute("aria-label", "Screenshots, scroll sideways");
+      } else {
+        row.removeAttribute("tabindex");
+        row.removeAttribute("aria-label");
+      }
+    }).observe(row);
+</script>
 
 <style>
   .project {
@@ -297,7 +313,7 @@ const sizes = {
   }
   .story p,
   section li {
-    max-width: 66ch;
+    max-width: var(--measure);
   }
   section li + li {
     margin-top: 16px;
@@ -343,6 +359,7 @@ const sizes = {
       overflow-x: auto;
       scroll-snap-type: x proximity;
       scroll-padding-inline: var(--gutter);
+      outline-offset: -3px;
     }
     .desk {
       --wide: 560px;
