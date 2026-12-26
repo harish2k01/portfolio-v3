@@ -68,8 +68,8 @@ const years =
           target="_blank"
           rel="noopener noreferrer"
           href="https://nielseniq.com/">NielsenIQ</a
-        >. Building reliable infrastructure, improving deployments, and
-        understanding what happens underneath.
+        >, working on cloud infrastructure, deployments and observability. At
+        home, I run more than 50 apps on a Kubernetes cluster I built.
       </p>
       <div class="actions">
         <a class="button" href="#work">See my work</a>
@@ -92,7 +92,7 @@ const years =
       src={photo}
       alt="Harish smiling, in glasses and a patterned shirt"
       widths={[360, 600, 860]}
-      sizes="(max-width: 900px) clamp(168px, 46vw, 300px), clamp(300px, 32vw, 430px)"
+      sizes="(max-width: 900px) clamp(124px, 34vw, 280px), clamp(300px, 32vw, 430px)"
       quality={82}
       loading="eager"
       fetchpriority="high"
@@ -159,12 +159,12 @@ const years =
     </div>
     <ol class="career">
       {
-        experience.map((item, i) => (
+        experience.map((item) => (
           <li class:list={{ now: item.current }}>
-            <div class="card" data-rise={i % 2 ? "right" : "left"}>
-              <p class="date">
-                {item.current ? `Since ${item.date}` : item.date}
-              </p>
+            <p class="date" data-rise>
+              {item.current ? `Since ${item.date}` : item.date}
+            </p>
+            <div class="card" data-rise>
               <h3>{item.role}</h3>
               <a
                 class="text-link"
@@ -284,6 +284,10 @@ const years =
   >
     <div class="section-head" data-rise>
       <h2 id="contact-heading">Say hello</h2>
+      <p class="lead">
+        Questions about something here, a homelab to compare, or a problem worth
+        solving together: I’d like to hear about it.
+      </p>
     </div>
     <div class="contact">
       <div class="write" data-rise><ContactForm /></div>
@@ -311,6 +315,8 @@ const years =
   const text = live.querySelector("span")!;
   let rack = lastKnown;
   let status = "Checking on the cluster…";
+  // "Backup DNS" becomes "backup DNS".
+  const lower = (text: string) => text[0].toLowerCase() + text.slice(1);
   const role = (name: string) => {
     const machine = rack.machines.find((m) => shownName(m.name) === name);
     return machine?.up === false
@@ -331,7 +337,7 @@ const years =
       link.className = "text-link";
       link.textContent = "See its details";
       text.replaceChildren(
-        `${noteFor(name).title}: ${role(name).toLowerCase()}. `,
+        `${noteFor(name).title}: ${lower(role(name))}. `,
         link,
       );
     },
@@ -433,8 +439,23 @@ const years =
     background: var(--good);
   }
   @media (max-width: 480px) {
-    .actions .button {
-      width: 100%;
+    /* The button gets a line of its own, clear of the car in the corner. */
+    .hero .actions {
+      display: grid;
+      grid-template-columns: auto 1fr;
+      gap: 8px 26px;
+      justify-items: start;
+      margin-top: 20px;
+    }
+    .hero .actions .button {
+      grid-column: 1 / -1;
+    }
+    .hero .tagline {
+      margin-top: 12px;
+    }
+    .hero .lead {
+      margin-top: 10px;
+      font-size: 1.0625rem;
     }
     .eyebrow {
       gap: 10px;
@@ -456,7 +477,7 @@ const years =
     letter-spacing: -0.02em;
   }
   .hero .lead {
-    max-width: 44ch;
+    max-width: 48ch;
     margin-top: 14px;
   }
   .actions {
@@ -483,13 +504,12 @@ const years =
   }
   .band p {
     max-width: 42ch;
-    margin-top: 18px;
-    font-size: 1.15rem;
+    margin-top: 16px;
   }
   .band .live {
     min-height: 28px;
     color: var(--soft);
-    font-size: 1rem;
+    font-size: var(--small);
   }
   .stage-box {
     /* The open door swings a little way under the words. */
@@ -506,7 +526,6 @@ const years =
   }
   .about p {
     max-width: 62ch;
-    font-size: 1.15rem;
   }
   .about p + p {
     margin-top: 20px;
@@ -515,7 +534,6 @@ const years =
     margin: 28px 0 0;
     padding-left: 20px;
     border-left: 2px solid var(--good);
-    font-size: 1.15rem;
     font-weight: 500;
   }
   .projects {
@@ -557,16 +575,20 @@ const years =
   .projects p {
     max-width: 56ch;
     margin-top: 10px;
-    color: var(--soft);
   }
   .tags {
     display: block;
-    margin-top: 12px;
+    margin-top: 10px;
+    color: var(--soft);
+    font-size: var(--small);
   }
+  /* One column to read down: dates on the left, a line, then each job. */
   .career {
+    --line-at: 170px;
     position: relative;
     z-index: 0;
     display: grid;
+    gap: 40px;
     padding-block: 8px;
   }
   /* A faint line for the whole way, and a dark one that follows the reader. */
@@ -574,7 +596,7 @@ const years =
   .career::after {
     content: "";
     position: absolute;
-    inset: 0 auto 0 50%;
+    inset: 0 auto 0 var(--line-at);
     width: 2px;
     margin-left: -1px;
     background: var(--ink);
@@ -625,31 +647,19 @@ const years =
   }
   .career li {
     position: relative;
-    width: 50%;
-    padding: 0 clamp(28px, 4.4vw, 64px) 20px 0;
-    text-align: right;
-  }
-  .career li:nth-child(even) {
-    margin-left: 50%;
-    padding-inline: clamp(28px, 4.4vw, 64px) 0;
-    text-align: left;
+    display: grid;
+    grid-template-columns: var(--line-at) minmax(0, 1fr);
   }
   .career li::before {
     content: "";
     position: absolute;
     top: 6px;
-    right: 0;
+    left: var(--line-at);
     width: 16px;
     height: 16px;
     border: 2px solid var(--ink);
     border-radius: 50%;
     background: var(--paper);
-    /* The line runs along this edge, so the dot sits half on each side of it. */
-    transform: translateX(50%);
-  }
-  .career li:nth-child(even)::before {
-    right: auto;
-    left: 0;
     transform: translateX(-50%);
   }
   .career .now::before {
@@ -657,8 +667,13 @@ const years =
     background: var(--red);
     box-shadow: 0 0 0 5px var(--paper);
   }
+  .card {
+    padding-left: 40px;
+  }
   .date {
+    padding-top: 2px;
     color: var(--soft);
+    font-size: var(--small);
     font-variant-numeric: tabular-nums;
   }
   .now .date {
@@ -666,31 +681,25 @@ const years =
     font-weight: 500;
   }
   .career h3 {
-    margin-top: 4px;
     font-size: 1.5rem;
   }
   .detail {
-    max-width: 46ch;
+    max-width: 62ch;
     margin-top: 4px;
-    color: var(--soft);
-  }
-  .career li:nth-child(odd) .detail {
-    margin-left: auto;
   }
   details {
     border-block: 1px solid var(--line);
   }
   .education {
-    width: min(720px, 100%);
-    margin: 44px auto 0;
+    margin-top: 44px;
   }
   .education ul {
     padding-bottom: 16px;
   }
   .education li {
     display: grid;
-    grid-template-columns: 130px 1fr;
-    gap: 2px 20px;
+    grid-template-columns: 170px 1fr;
+    gap: 2px 40px;
     padding-block: 10px;
   }
   .education li span {
@@ -732,6 +741,7 @@ const years =
     border: 1px solid var(--line-strong);
     border-radius: 7px;
     background: var(--raised);
+    font-size: var(--small);
   }
   .address {
     display: flex;
@@ -787,13 +797,13 @@ const years =
   @media (max-width: 900px) {
     .hero {
       grid-template-columns: minmax(0, 1fr);
-      gap: 28px;
+      gap: 20px;
       min-height: 0;
-      padding-block: 28px 56px;
+      padding-block: 12px 56px;
     }
     .hero :global(.me) {
       order: -1;
-      width: clamp(168px, 46vw, 300px);
+      width: clamp(124px, 34vw, 280px);
     }
     .band {
       grid-template-columns: minmax(0, 1fr);
@@ -815,25 +825,19 @@ const years =
     }
   }
   @media (max-width: 700px) {
-    .career::before,
-    .career::after {
-      left: 8px;
+    .career {
+      --line-at: 8px;
+      gap: 28px;
     }
-    .career li,
-    .career li:nth-child(even) {
-      width: 100%;
-      margin: 0;
-      padding: 0 0 24px 38px;
-      text-align: left;
+    .career li {
+      display: block;
+      padding-left: 38px;
     }
-    .career li::before,
-    .career li:nth-child(even)::before {
-      right: auto;
-      left: 8px;
-      transform: translateX(-50%);
+    .date {
+      padding: 0 0 2px;
     }
-    .career li:nth-child(odd) .detail {
-      margin-left: 0;
+    .card {
+      padding-left: 0;
     }
     .skills > div,
     .education li {

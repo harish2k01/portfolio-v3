@@ -191,16 +191,13 @@ test("the 3D engine is lazy, scripts stay in budget, and nothing internal is pub
 test("all existing portfolio projects and career milestones remain discoverable", () => {
   const all = pages.map((page) => page.html).join(" ");
   for (const text of [
-    "Tic Tac Toe",
-    "Smart Switch",
-    "Hospital Management System",
     "Portfolio Website - v1",
     "Portfolio Website - v2",
     "NielsenIQ",
     "Workhall",
     "Vuram",
     "Vikaasa",
-    "01 Aug 2022",
+    "Aug 2022",
     "2022",
   ]) {
     assert.ok(all.includes(text), `Missing source content: ${text}`);

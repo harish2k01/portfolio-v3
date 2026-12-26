@@ -16,7 +16,7 @@ export const experience = [
     company: "NielsenIQ",
     url: "https://nielseniq.com/",
     role: "Site Reliability Engineer",
-    date: "09 Mar 2026",
+    date: "Mar 2026",
     current: true,
     detail:
       "Primarily focused on DevOps—cloud infrastructure and application delivery—with site reliability work across observability and performance.",
@@ -25,7 +25,7 @@ export const experience = [
     company: "Workhall",
     url: "https://workhall.com/",
     role: "Automation Engineer",
-    date: "01 Feb 2024",
+    date: "Feb 2024",
     detail:
       "Built automation framework solutions across API, UI, and performance engineering.",
   },
@@ -33,7 +33,7 @@ export const experience = [
     company: "Workhall",
     url: "https://workhall.com/",
     role: "Associate Software Engineer",
-    date: "01 Aug 2022",
+    date: "Aug 2022",
     detail:
       "Moved into a full-time role after continuing my internship, primarily working on frontend and website design.",
   },
@@ -41,7 +41,7 @@ export const experience = [
     company: "Vuram",
     url: "https://vuram.com/",
     role: "Intern",
-    date: "18 Oct 2021",
+    date: "Oct 2021",
     detail:
       "Started my professional engineering journey while completing my degree in Computer Science.",
   },
@@ -49,19 +49,19 @@ export const experience = [
 
 export const education = [
   {
-    date: "01 May 2022",
+    date: "May 2022",
     title: "BE · Computer Science & Engineering",
     place: "Velammal College of Engineering and Technology",
     url: "https://vcet.ac.in/",
   },
   {
-    date: "01 Apr 2018",
+    date: "Apr 2018",
     title: "Class XII · ISC",
     place: "Vikaasa School",
     url: "https://vikaasa.org/",
   },
   {
-    date: "01 Apr 2016",
+    date: "Apr 2016",
     title: "Class X · ICSE",
     place: "Vikaasa School",
     url: "https://vikaasa.org/",

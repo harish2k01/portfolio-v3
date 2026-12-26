@@ -14,7 +14,8 @@ export interface Project {
   /** What its drawing shows, for people who can't see it. */
   drawing: string;
   problem: string;
-  approach: string[];
+  /** A few bold words to skim by, then the rest. */
+  approach: { lead: string; text: string }[];
   takeaway: string;
 }
 
@@ -34,12 +35,30 @@ export const projects: Project[] = [
     problem:
       "With this many services, a few changes made by hand are enough to lose track of what should be running. I wanted one place that says so, where every change can be read before it happens.",
     approach: [
-      "Each application is one small file. Argo CD watches the folder they are in, so adding a file deploys an application and removing it takes the application away.",
-      "Merging is the deploy. GitHub never touches the cluster: Argo CD pulls from Git, and puts back anything that was edited by hand.",
-      "Every pull request shows what it would add, change or remove in the live cluster, with a warning when data would be deleted.",
-      "Passwords and keys live in Git too, sealed so that only the cluster can open them.",
-      "Public and private traffic come in through separate gateways. An application is only reachable from the internet if it asks to be, and then through a Cloudflare Tunnel.",
-      "Longhorn keeps two copies of application data on different machines, CloudNativePG looks after most of the databases, and alerts reach me on Discord.",
+      {
+        lead: "Easy to add, easy to remove.",
+        text: "Each application is one small file. Argo CD watches the folder they are in, so adding a file deploys an application and removing it takes the application away.",
+      },
+      {
+        lead: "Merging is the deploy.",
+        text: "GitHub never touches the cluster: Argo CD pulls from Git, and puts back anything that was edited by hand.",
+      },
+      {
+        lead: "No surprises.",
+        text: "Every pull request shows what it would add, change or remove in the live cluster, with a warning when data would be deleted.",
+      },
+      {
+        lead: "Secrets included.",
+        text: "Passwords and keys live in Git too, sealed so that only the cluster can open them.",
+      },
+      {
+        lead: "Two front doors.",
+        text: "Public and private traffic come in through separate gateways. An application is only reachable from the internet if it asks to be, and then through a Cloudflare Tunnel.",
+      },
+      {
+        lead: "Built to lose a machine.",
+        text: "Longhorn keeps two copies of application data on different machines, CloudNativePG looks after most of the databases, and alerts reach me on Discord.",
+      },
     ],
     takeaway:
       "This is where I connect the entire operational picture: configuration, delivery, storage, networking, and observability. It gives me a practical environment to explore reliability and recovery.",
@@ -59,11 +78,26 @@ export const projects: Project[] = [
     problem:
       "A chart that works only in my cluster is difficult for anyone else to use. Reusable packaging needs configurable values, clear versioning, and distribution that fits established Helm workflows.",
     approach: [
-      "A catalog website lists every chart, with search, categories and install commands that are ready to copy.",
-      "Each release goes to two places: a regular Helm repository, and GHCR as an OCI image. The packages are signed, so anyone can check where they came from.",
-      "A published version never changes. A pull request can’t pass until the chart’s version goes up, even when only its readme was edited.",
-      "Renovate watches for new versions of the applications and opens the update. Tests render the charts before I merge it.",
-      "My own domains, namespaces and storage stay out of the defaults, and the same chart can be installed more than once with different settings.",
+      {
+        lead: "Easy to find.",
+        text: "A catalog website lists every chart, with search, categories and install commands that are ready to copy.",
+      },
+      {
+        lead: "Signed releases.",
+        text: "Each release goes to two places: a regular Helm repository, and GHCR as an OCI image. The packages are signed, so anyone can check where they came from.",
+      },
+      {
+        lead: "Safe to depend on.",
+        text: "A published version never changes. A pull request can’t pass until the chart’s version goes up, even when only its readme was edited.",
+      },
+      {
+        lead: "Updates find me.",
+        text: "Renovate watches for new versions of the applications and opens the update. Tests render the charts before I merge it.",
+      },
+      {
+        lead: "Nothing of mine inside.",
+        text: "My own domains, namespaces and storage stay out of the defaults, and the same chart can be installed more than once with different settings.",
+      },
     ],
     takeaway:
       "The useful engineering work is in the boundaries: separating a reusable chart from the assumptions of the environment that runs it.",
@@ -82,12 +116,30 @@ export const projects: Project[] = [
     problem:
       "Dashboards are good once I’m already looking. I wanted something I could read from across the room, that stays quiet when all is well and points me the right way when it isn’t.",
     approach: [
-      "The ring around the clock has six parts: nodes, apps, workloads, services, storage and certificates. A problem makes its part thicker and adds a shape, so it never depends on colour alone.",
-      "Tapping a problem says what is wrong in plain words, what changed in the two hours before it, and where to look next.",
-      "A small Go service inside the cluster follows Kubernetes, Prometheus and Argo CD, and sends the phone updates over one live connection. The phone never holds a key to the cluster.",
-      "When a source goes quiet, Iris says “Unknown”. Missing news is never shown as good news.",
-      "It can restart a workload or sync an application, but only if I switch that on. It asks first and keeps a record.",
-      "The same service feeds the live rack on this website, through a separate read-only port that carries nothing sensitive.",
+      {
+        lead: "A ring, not a list.",
+        text: "The ring around the clock has six parts: nodes, apps, workloads, services, storage and certificates. A problem makes its part thicker and adds a shape, so it never depends on colour alone.",
+      },
+      {
+        lead: "One tap to the details.",
+        text: "Tapping a problem says what is wrong in plain words, what changed in the two hours before it, and where to look next.",
+      },
+      {
+        lead: "One small service.",
+        text: "A small Go service inside the cluster follows Kubernetes, Prometheus and Argo CD, and sends the phone updates over one live connection. The phone never holds a key to the cluster.",
+      },
+      {
+        lead: "Honest when it can’t see.",
+        text: "When a source goes quiet, Iris says “Unknown”. Missing news is never shown as good news.",
+      },
+      {
+        lead: "Careful with actions.",
+        text: "It can restart a workload or sync an application, but only if I switch that on. It asks first and keeps a record.",
+      },
+      {
+        lead: "It feeds this site too.",
+        text: "The same service feeds the live rack on this website, through a separate read-only port that carries nothing sensitive.",
+      },
     ],
     takeaway:
       "Saying “I don’t know” is a feature. A status display is only worth trusting if it admits when it can’t see.",
@@ -105,12 +157,30 @@ export const projects: Project[] = [
     problem:
       "Dashboards are operational assets too. Keeping them only in a UI makes it easy to lose changes and hard to review or reuse them across environments.",
     approach: [
-      "The overview comes first, with firing alerts and a line for every machine. From there, each dashboard takes one question: are the disks wearing out, is storage healthy, are my apps up and fast?",
-      "Folders follow the layers of the cluster: hardware, storage, network, applications and monitoring.",
-      "Most of them are written by a script, so every panel names the machines the same way. I change the script, not the JSON.",
-      "Grafana follows the repository, so a merged pull request is all it takes to update a dashboard.",
-      "Logs sit beside the numbers, both from the applications and from Talos Linux itself.",
-      "One dashboard compares the CPU and memory each application reserves with what it really used, and suggests better limits.",
+      {
+        lead: "Start with one page.",
+        text: "The overview has firing alerts and a line for every machine. From there, each dashboard takes one question: are the disks wearing out, is storage healthy, are my apps up and fast?",
+      },
+      {
+        lead: "Easy to browse.",
+        text: "Folders follow the layers of the cluster: hardware, storage, network, applications and monitoring.",
+      },
+      {
+        lead: "All alike.",
+        text: "Most of them are written by a script, so every panel names the machines the same way. I change the script, not the JSON.",
+      },
+      {
+        lead: "No clicking around.",
+        text: "Grafana follows the repository, so a merged pull request is all it takes to update a dashboard.",
+      },
+      {
+        lead: "Not only numbers.",
+        text: "Logs sit beside the numbers, both from the applications and from Talos Linux itself.",
+      },
+      {
+        lead: "Right-sized limits.",
+        text: "One dashboard compares the CPU and memory each application reserves with what it really used, and suggests better limits.",
+      },
     ],
     takeaway:
       "Putting observability configuration through the same review process as code makes operational knowledge easier to maintain and share.",
@@ -129,12 +199,30 @@ export const projects: Project[] = [
     problem:
       "Train tickets here open weeks ahead, and popular trains fill quickly. If you travel every week, there’s always a booking date to remember and a ticket to find.",
     approach: [
-      "A routine such as “every Friday” plans its journeys ahead of time, and points out the ones that fall on a holiday or a day off.",
-      "It knows the day and time booking opens, for normal and Tatkal tickets, and reminds me by email, Telegram or a notification.",
-      "Tickets are read in the browser, from the PDF, its QR code or a scan. The originals are encrypted before they are stored, and deleted after a set time.",
-      "It runs as three parts: a web page, a backend and a PostgreSQL database. The browser only ever talks to the web page, which holds no passwords.",
-      "The backend checks what is due every minute. A lock in the database stops two copies from doing the same work, and failed reminders are tried again.",
-      "Merging a change gives it a version, builds the image and passes it to Homelab Ops, where Argo CD deploys it.",
+      {
+        lead: "Plans ahead.",
+        text: "A routine such as “every Friday” plans its journeys ahead of time, and points out the ones that fall on a holiday or a day off.",
+      },
+      {
+        lead: "Reminds in time.",
+        text: "It knows the day and time booking opens, for normal and Tatkal tickets, and reminds me by email, Telegram or a notification.",
+      },
+      {
+        lead: "Tickets handled with care.",
+        text: "Tickets are read in the browser, from the PDF, its QR code or a scan. The originals are encrypted before they are stored, and deleted after a set time.",
+      },
+      {
+        lead: "Kept apart.",
+        text: "It runs as three parts: a web page, a backend and a PostgreSQL database. The browser only ever talks to the web page, which holds no passwords.",
+      },
+      {
+        lead: "No double reminders.",
+        text: "The backend checks what is due every minute. A lock in the database stops two copies from doing the same work, and failed reminders are tried again.",
+      },
+      {
+        lead: "Ships itself.",
+        text: "Merging a change gives it a version, builds the image and passes it to Homelab Ops, where Argo CD deploys it.",
+      },
     ],
     takeaway:
       "A reminder that never arrives is worse than having none, so the dull parts matter most: retries, locks, and knowing when something failed.",
@@ -157,11 +245,26 @@ export const projects: Project[] = [
     problem:
       "Your travel plans say a lot about you. I wanted a planner that does the whole job on the phone, works on a train with no signal, and doesn’t ask anyone to sign up.",
     approach: [
-      "It works out when booking opens for every trip, reminds you before, and counts down on the lock screen for the last 15 minutes.",
-      "Share a ticket PDF with it, and it reads the train, coach, berth and PNR, then finds the trip it belongs to.",
-      "Plans and tickets stay on the phone. It only goes online for a PNR check you start yourself, and once a day to see if there’s a new version.",
-      "The planning rules are a separate Kotlin core with its own tests, so another app could be built on them later.",
-      "A label on each pull request decides the next version. The pipeline then tests, builds and signs the app, and publishes it with a checksum.",
+      {
+        lead: "Ready at the minute.",
+        text: "It works out when booking opens for every trip, reminds you before, and counts down on the lock screen for the last 15 minutes.",
+      },
+      {
+        lead: "Reads tickets.",
+        text: "Share a ticket PDF with it, and it reads the train, coach, berth and PNR, then finds the trip it belongs to.",
+      },
+      {
+        lead: "Private by design.",
+        text: "Plans and tickets stay on the phone. It only goes online for a PNR check you start yourself, and once a day to see if there’s a new version.",
+      },
+      {
+        lead: "A core of its own.",
+        text: "The planning rules are a separate Kotlin core with its own tests, so another app could be built on them later.",
+      },
+      {
+        lead: "Signed releases.",
+        text: "A label on each pull request decides the next version. The pipeline then tests, builds and signs the app, and publishes it with a checksum.",
+      },
     ],
     takeaway:
       "Leaving out the account and the server left out a lot of problems too: nothing to keep running, and very little to ask people to trust.",
@@ -180,10 +283,22 @@ export const projects: Project[] = [
     problem:
       "Minimal application containers often do not include the tools needed to investigate a problem. A dedicated debug image keeps the diagnostic toolbox separate from the application.",
     approach: [
-      "It has the tools for HTTP, TLS, DNS, networks and processes, such as curl, openssl, dig, tcpdump and strace.",
-      "kubectl, Python, jq, yq, and PostgreSQL, MySQL and Redis clients cover the most common investigations.",
-      "Images for Intel and ARM machines are published to GHCR with every release.",
-      "There’s a chart for it in Helm Charts, so it can be started like any other application.",
+      {
+        lead: "Network tools.",
+        text: "It has the tools for HTTP, TLS, DNS, networks and processes, such as curl, openssl, dig, tcpdump and strace.",
+      },
+      {
+        lead: "Clients.",
+        text: "kubectl, Python, jq, yq, and PostgreSQL, MySQL and Redis clients cover the most common investigations.",
+      },
+      {
+        lead: "Any machine.",
+        text: "Images for Intel and ARM machines are published to GHCR with every release.",
+      },
+      {
+        lead: "One chart away.",
+        text: "There’s a chart for it in Helm Charts, so it can be started like any other application.",
+      },
     ],
     takeaway:
       "A predictable diagnostic environment helps me focus on the behavior of a system rather than rebuilding a toolbox during an investigation.",
@@ -193,7 +308,6 @@ export const projects: Project[] = [
 export const otherProjects = [
   {
     name: "Tech Bytes Playground",
-    category: "Self-hosted applications",
     description:
       "An original, colorful Ghost theme for my technology blog, with light and dark modes, article contents, reading progress, and focus mode. It integrates native Ghost search, membership, and comments, with installable ZIPs published through automated semantic releases.",
     tags: ["Ghost", "Handlebars", "JavaScript", "CSS", "GitHub Actions"],
@@ -201,7 +315,6 @@ export const otherProjects = [
   },
   {
     name: "Portfolio Website - v2",
-    category: "Self-hosted applications",
     description:
       "The second version of this portfolio, built with Astro and deployed to Kubernetes through Helm and Argo CD. Tagged releases publish multi-platform images to GHCR; daily article checks rebuild only when content changes and roll out the new image by digest.",
     tags: ["Astro", "GitHub Actions", "GHCR", "Helm", "Argo CD"],
@@ -209,32 +322,10 @@ export const otherProjects = [
   },
   {
     name: "Portfolio Website - v1",
-    category: "Earlier work",
     description:
       "My original Astro portfolio, with Docker builds, SonarQube checks, semantic releases, and GitOps deployment updates.",
     tags: ["Astro", "Docker", "GitHub Actions"],
     repo: "https://github.com/harish2k01/Portfolio",
-  },
-  {
-    name: "Smart Switch",
-    category: "Earlier work",
-    description: "A home automation project using IoT and a Raspberry Pi.",
-    tags: ["IoT", "Raspberry Pi"],
-    repo: "https://github.com/harish2k01/Smart-Switch",
-  },
-  {
-    name: "Hospital Management System",
-    category: "Earlier work",
-    description: "A simple hospital management web application.",
-    tags: ["Python", "Flask", "SQLite"],
-    repo: "https://github.com/harish2k01/Hospital-Management-System-Flask",
-  },
-  {
-    name: "Tic Tac Toe",
-    category: "Earlier work",
-    description: "A two-player Android implementation of the classic game.",
-    tags: ["Android", "Java"],
-    repo: "https://github.com/harish2k01/Tic-Tac-Toe",
   },
 ];
 

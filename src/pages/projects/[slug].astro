@@ -6,6 +6,13 @@ import Diagram from "../../components/Diagram.astro";
 import booking from "../../assets/railwatch/booking-windows.png";
 import routines from "../../assets/railwatch/routines.png";
 import reminders from "../../assets/railwatch/reminders.png";
+import calm from "../../assets/iris/calm.png";
+import attention from "../../assets/iris/attention.png";
+import problem from "../../assets/iris/problem.png";
+import cluster from "../../assets/iris/cluster.png";
+import today from "../../assets/railwatch/web-today.png";
+import journeys from "../../assets/railwatch/web-journeys.png";
+import calendar from "../../assets/railwatch/web-calendar.png";
 import { projects } from "../../data/projects";
 export function getStaticPaths() {
   return projects.map((project) => ({
@@ -18,23 +25,75 @@ const next =
   projects[
     (projects.findIndex((p) => p.slug === project.slug) + 1) % projects.length
   ];
-const shots =
-  project.slug === "railwatch-app"
-    ? [
-        {
-          src: booking,
-          alt: "The app explains booking windows: a trip on Saturday 16 January opens for booking in two days, at 08:00.",
-        },
-        {
-          src: routines,
-          alt: "A routine for every Friday, with one trip booked and another marked to skip because of a day off.",
-        },
-        {
-          src: reminders,
-          alt: "Reminder settings, with separate times for normal and Tatkal booking.",
-        },
-      ]
-    : [];
+// Pictures of the apps themselves, always with made-up data.
+const pictures = {
+  iris: {
+    shape: "wide",
+    note: "Rendered from the app’s own code, with made-up data.",
+    shots: [
+      {
+        src: calm,
+        alt: "The clock at 21:40 inside a ring of six green arcs, beside the words “All clear”.",
+      },
+      {
+        src: attention,
+        alt: "One arc of the ring is thicker and amber, and the screen says “1 needs you”: Jellyfin is crash-looping.",
+      },
+      {
+        src: problem,
+        alt: "The problem opened: what is wrong, the update four minutes before it, and buttons for its logs, a restart or a snooze.",
+      },
+      {
+        src: cluster,
+        alt: "The cluster page: CPU, memory and pods for four machines, and how fast five services answer.",
+      },
+    ],
+  },
+  railwatch: {
+    shape: "desk",
+    note: "Screenshots with made-up journeys.",
+    shots: [
+      {
+        src: today,
+        alt: "The Today page: the next trip from Bengaluru to Hyderabad, this week’s booking dates, and days off.",
+      },
+      {
+        src: journeys,
+        alt: "The Journeys page: what needs attention first, then every trip by month.",
+      },
+      {
+        src: calendar,
+        alt: "The calendar for January, with booked trips, one to cancel, and holidays.",
+      },
+    ],
+  },
+  "railwatch-app": {
+    shape: "phone",
+    note: "Screenshots with made-up journeys.",
+    shots: [
+      {
+        src: booking,
+        alt: "The app explains booking windows: a trip on Saturday 16 January opens for booking in two days, at 08:00.",
+      },
+      {
+        src: routines,
+        alt: "A routine for every Friday, with one trip booked and another marked to skip because of a day off.",
+      },
+      {
+        src: reminders,
+        alt: "Reminder settings, with separate times for normal and Tatkal booking.",
+      },
+    ],
+  },
+}[project.slug];
+const sizes = {
+  wide: { widths: [480, 760, 1200], sizes: "(max-width: 760px) 92vw, 600px" },
+  desk: {
+    widths: [600, 1120, 1800],
+    sizes: "(max-width: 760px) 560px, 1240px",
+  },
+  phone: { widths: [280, 560], sizes: "280px" },
+};
 ---
 
 <Layout
@@ -97,32 +156,49 @@ const shots =
             )
           }
         </div>
+        <p class="tools" data-come style="--at: 4">
+          <span>Built with</span>
+          {project.tags.join(", ")}
+        </p>
       </div>
-      <dl data-come="right" style="--at: 4">
-        <div><dt>Built with</dt><dd>{project.tags.join(", ")}</dd></div>
-      </dl>
+      <div class="art" data-come="grow" style="--at: 3">
+        <Diagram type={project.slug} label={project.drawing} />
+      </div>
     </header>
-    <div class="art" data-come="grow" style="--at: 5">
-      <Diagram type={project.slug} label={project.drawing} />
-    </div>
-    {
-      shots.length > 0 && (
-        <ul class="shots">
-          {shots.map((shot) => (
-            <li data-rise>
-              <Image src={shot.src} alt={shot.alt} width={360} quality={85} />
-            </li>
-          ))}
-        </ul>
-      )
-    }
     <div class="story">
       <section>
         <h2 data-rise>The problem</h2><p data-rise>{project.problem}</p>
       </section>
+      {
+        pictures && (
+          <figure class:list={["shots", pictures.shape]}>
+            <ul>
+              {pictures.shots.map((shot) => (
+                <li data-rise>
+                  <Image
+                    src={shot.src}
+                    alt={shot.alt}
+                    quality={88}
+                    {...sizes[pictures.shape as keyof typeof sizes]}
+                  />
+                </li>
+              ))}
+            </ul>
+            <figcaption data-rise>{pictures.note}</figcaption>
+          </figure>
+        )
+      }
       <section>
         <h2 data-rise>How it works</h2>
-        <ul>{project.approach.map((point) => <li data-rise>{point}</li>)}</ul>
+        <ul>
+          {
+            project.approach.map((point) => (
+              <li data-rise>
+                <b>{point.lead}</b> {point.text}
+              </li>
+            ))
+          }
+        </ul>
       </section>
       <section>
         <h2 data-rise>What I took from it</h2>
@@ -140,15 +216,16 @@ const shots =
   .project {
     padding-block: 24px 40px;
   }
+  /* The words and the drawing side by side, so the story starts early. */
   header {
     display: grid;
-    grid-template-columns: minmax(0, 1fr) minmax(220px, 300px);
-    gap: 32px clamp(32px, 7vw, 110px);
-    align-items: end;
-    margin: 28px 0 48px;
+    grid-template-columns: minmax(0, 1fr) minmax(0, 1fr);
+    gap: 32px clamp(32px, 5vw, 72px);
+    align-items: center;
+    margin: 16px 0 24px;
   }
   header .lead {
-    margin: 20px 0 28px;
+    margin: 18px 0 24px;
   }
   .actions {
     display: flex;
@@ -156,57 +233,75 @@ const shots =
     gap: 14px 28px;
     align-items: center;
   }
-  dl div {
-    padding-block: 14px;
-    border-top: 1px solid var(--line);
+  .tools {
+    margin-top: 24px;
+    font-size: var(--small);
   }
-  dt {
+  .tools span {
+    margin-right: 8px;
     color: var(--soft);
   }
   .art {
     display: grid;
     place-items: center;
-    padding: clamp(20px, 5vw, 72px);
+    padding: clamp(16px, 2.4vw, 32px);
     border-radius: 14px;
     background: var(--panel);
   }
   .art :global(svg) {
-    max-width: 760px;
+    max-width: 500px;
   }
   .shots {
+    margin: 4px 0 20px;
+  }
+  .shots ul {
     display: grid;
-    grid-template-columns: repeat(3, minmax(0, 280px));
-    gap: clamp(12px, 3vw, 40px);
-    justify-content: center;
-    margin-top: clamp(28px, 4vw, 48px);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+    gap: clamp(12px, 2vw, 24px);
   }
   .shots :global(img) {
     width: 100%;
     height: auto;
     border: 1px solid var(--line-strong);
-    border-radius: clamp(10px, 2vw, 22px);
+    border-radius: 12px;
+  }
+  /* The first one large, the others below it. */
+  .desk li:first-child {
+    grid-column: 1 / -1;
+  }
+  .phone ul {
+    grid-template-columns: repeat(3, minmax(0, 280px));
+    gap: clamp(12px, 3vw, 40px);
+    justify-content: center;
+  }
+  .phone :global(img) {
+    border-radius: 22px;
+  }
+  figcaption {
+    margin-top: 14px;
+    color: var(--soft);
+    font-size: var(--small);
+  }
+  .phone figcaption {
+    text-align: center;
   }
   .story section {
     display: grid;
     grid-template-columns: minmax(200px, 1fr) minmax(0, 2.4fr);
     gap: 16px 40px;
-    padding-block: 44px;
+    padding-block: 36px;
     border-top: 1px solid var(--line);
   }
-  .story section:first-child {
-    border-top: 0;
-  }
   h2 {
-    font-size: 1.7rem;
+    font-size: 1.6rem;
   }
   .story p,
-  .story li {
+  section li {
     max-width: 66ch;
-    font-size: 1.12rem;
   }
-  .story li + li {
-    margin-top: 18px;
-    padding-top: 18px;
+  section li + li {
+    margin-top: 16px;
+    padding-top: 16px;
     border-top: 1px solid var(--line);
   }
   .next {
@@ -217,8 +312,12 @@ const shots =
     padding-block: 32px;
     border-top: 1px solid var(--line);
   }
+  .story b {
+    font-weight: 600;
+  }
   .next span {
     color: var(--soft);
+    font-size: var(--small);
   }
   .next b {
     font-size: 1.8rem;
@@ -231,9 +330,13 @@ const shots =
     text-decoration-thickness: 2px;
   }
   @media (max-width: 760px) {
+    .wide ul {
+      grid-template-columns: minmax(0, 1fr);
+    }
     /* Readable size: swipe through them instead of shrinking them. */
-    .shots {
-      grid-template-columns: repeat(3, 220px);
+    .phone ul,
+    .desk ul {
+      grid-template-columns: repeat(3, var(--wide, 220px));
       justify-content: start;
       margin-inline: calc(var(--gutter) * -1);
       padding-inline: var(--gutter);
@@ -241,8 +344,18 @@ const shots =
       scroll-snap-type: x proximity;
       scroll-padding-inline: var(--gutter);
     }
-    .shots li {
+    .desk {
+      --wide: 560px;
+    }
+    .desk li:first-child {
+      grid-column: auto;
+    }
+    .phone li,
+    .desk li {
       scroll-snap-align: start;
+    }
+    .phone figcaption {
+      text-align: left;
     }
     header,
     .story section {
