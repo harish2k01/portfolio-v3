@@ -216,8 +216,13 @@ const nav = [
             type="button"
             aria-label="Open navigation"
             aria-expanded="false"
-            aria-controls="navigation"><Icon name="menu" /></button
+            aria-controls="navigation"
           >
+            <svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true">
+              <path d="M4 6h16"></path><path d="M4 12h16"></path><path
+                d="M4 18h16"></path>
+            </svg>
+          </button>
         </div>
       </div>
     </header>
@@ -283,6 +288,7 @@ const nav = [
           "aria-label",
           open ? "Close navigation" : "Open navigation",
         );
+        nav?.classList.add("moves");
         nav?.classList.toggle("is-open", open);
       });
       nav
@@ -297,7 +303,10 @@ const nav = [
           toggle.focus();
         }
       });
-      matchMedia("(min-width: 1061px)").addEventListener("change", closeMenu);
+      matchMedia("(min-width: 1061px)").addEventListener("change", () => {
+        nav?.classList.remove("moves"); // Turning a tablet must not play it.
+        closeMenu();
+      });
       document
         .querySelectorAll<HTMLButtonElement>("[data-copy-email]")
         .forEach((button) =>

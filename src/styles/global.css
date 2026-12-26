@@ -343,6 +343,27 @@ button {
   border: 0;
   background: none;
 }
+/* The three lines fold into a cross, and back. */
+.menu-button path {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  transform-origin: 12px 12px;
+  transition:
+    transform 0.32s cubic-bezier(0.3, 0.9, 0.3, 1),
+    opacity 0.16s;
+}
+.menu-button[aria-expanded="true"] path:nth-child(1) {
+  transform: translateY(6px) rotate(45deg);
+}
+.menu-button[aria-expanded="true"] path:nth-child(2) {
+  opacity: 0;
+  transform: scaleX(0.2);
+}
+.menu-button[aria-expanded="true"] path:nth-child(3) {
+  transform: translateY(-6px) rotate(-45deg);
+}
 .site-footer {
   margin-top: auto;
   border-top: 1px solid var(--line);
@@ -392,15 +413,61 @@ button {
     top: 72px;
     left: 0;
     right: 0;
-    display: none;
+    z-index: -1;
     flex-direction: column;
     gap: 0;
+    /* On a phone on its side the list is taller than the screen. */
+    max-height: calc(100svh - 72px);
+    overflow-y: auto;
+    overscroll-behavior: contain;
     padding: 6px var(--gutter) 18px;
     border-bottom: 1px solid var(--line);
     background: var(--paper);
+    visibility: hidden;
+    opacity: 0;
+    transform: translateY(-14px);
   }
   .navigation.is-open {
-    display: flex;
+    visibility: visible;
+    opacity: 1;
+    transform: none;
+  }
+  /* Only what the graphics card moves by itself, so it stays smooth on phones. */
+  .navigation.moves {
+    transition:
+      opacity 0.15s 0.04s,
+      transform 0.24s cubic-bezier(0.4, 0, 0.7, 0.4),
+      visibility 0s 0.24s;
+  }
+  .navigation.moves.is-open {
+    transition:
+      opacity 0.09s,
+      transform 0.36s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .navigation.moves.is-open a {
+    animation: menu-row 0.4s calc(var(--row, 0) * 0.028s + 0.03s)
+      cubic-bezier(0.2, 0.8, 0.2, 1) backwards;
+  }
+  .navigation a:nth-child(2) {
+    --row: 1;
+  }
+  .navigation a:nth-child(3) {
+    --row: 2;
+  }
+  .navigation a:nth-child(4) {
+    --row: 3;
+  }
+  .navigation a:nth-child(5) {
+    --row: 4;
+  }
+  .navigation a:nth-child(6) {
+    --row: 5;
+  }
+  .navigation a:nth-child(7) {
+    --row: 6;
+  }
+  .navigation a:nth-child(8) {
+    --row: 7;
   }
   .navigation a {
     padding-block: 13px;
@@ -409,6 +476,12 @@ button {
   }
   .navigation a[aria-current] {
     box-shadow: none;
+  }
+}
+@keyframes menu-row {
+  from {
+    opacity: 0;
+    transform: translateY(-12px);
   }
 }
 [data-reveal="pending"] {

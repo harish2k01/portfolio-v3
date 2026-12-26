@@ -211,11 +211,12 @@ const { open = false, later = false } = Astro.props;
     position: absolute;
     bottom: 42px;
     left: 50%;
-    min-height: 44px;
-    padding: 0 18px;
+    min-height: 36px;
+    padding: 0 14px;
     border: 1px solid var(--line-strong);
     border-radius: 8px;
     background: var(--raised);
+    font-size: var(--small);
     font-weight: 500;
     transform: translateX(-50%);
   }
@@ -254,6 +255,9 @@ const { open = false, later = false } = Astro.props;
     transform: none;
   }
   @media (pointer: coarse) {
+    .put-back {
+      min-height: 44px;
+    }
     .rack-stage :is(canvas, img, .plan) {
       height: calc(100% - 52px);
     }
