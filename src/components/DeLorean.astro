@@ -11,7 +11,12 @@ import night from "../assets/stills/car-night.webp";
   <div class="where" id="where" hidden>
     <div class="head">
       <p>Where to?</p>
-      <button type="button" data-turn>Stop turning</button>
+      <button type="button" data-turn aria-label="Stop turning">
+        <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+          <path class="pause" d="M8.5 5.5v13M15.5 5.5v13"></path>
+          <path class="play" d="M8 5.5v13l10.5-6.5z"></path>
+        </svg>
+      </button>
     </div>
     {
       versions.map((v) => (
@@ -89,8 +94,11 @@ import night from "../assets/stills/car-night.webp";
   try {
     still = localStorage.getItem("car-still") === "yes";
   } catch {} // Private windows may refuse: then it turns.
-  const sayTurn = () =>
-    (turn.textContent = still ? "Start turning" : "Stop turning");
+  const sayTurn = () => {
+    turn.title = still ? "Start turning" : "Stop turning";
+    turn.setAttribute("aria-label", turn.title);
+    turn.toggleAttribute("data-still", still);
+  };
   sayTurn();
   turn.addEventListener("click", () => {
     still = !still;
@@ -410,7 +418,7 @@ import night from "../assets/stills/car-night.webp";
     position: absolute;
     right: 0;
     bottom: calc(100% + 6px);
-    width: 268px;
+    width: 288px;
     padding: 8px;
     transform-origin: 62% 100%;
     border: 1px solid var(--line);
@@ -429,16 +437,34 @@ import night from "../assets/stills/car-night.webp";
     font-weight: 600;
   }
   .head button {
-    min-height: 32px;
-    padding: 0 10px;
-    border: 1px solid var(--line-strong);
+    display: grid;
+    place-items: center;
+    width: 32px;
+    height: 32px;
+    padding: 0;
+    border: 0;
     border-radius: 7px;
     background: none;
-    color: inherit;
-    font-size: var(--small);
+    color: var(--soft);
   }
   .head button:hover {
     background: var(--paper);
+    color: var(--ink);
+  }
+  .head svg {
+    fill: none;
+    stroke: currentColor;
+    stroke-width: 2.2;
+    stroke-linecap: round;
+    stroke-linejoin: round;
+  }
+  .head .play,
+  [data-still] .pause {
+    display: none;
+  }
+  .head [data-still] .play {
+    display: block;
+    fill: currentColor;
   }
   /* It never turns here, so there is nothing to stop. */
   .corner[data-ready="flat"] .head button {
@@ -451,7 +477,8 @@ import night from "../assets/stills/car-night.webp";
   }
   @media (pointer: coarse) {
     .head button {
-      min-height: 44px;
+      width: 44px;
+      height: 44px;
     }
   }
   .where a {
@@ -571,6 +598,7 @@ import night from "../assets/stills/car-night.webp";
   /* The versions with their pictures may be taller than a phone on its side. */
   @media (max-width: 760px), (pointer: coarse) {
     .where {
+      width: 268px;
       max-height: calc(100svh - 190px);
       overflow-y: auto;
       overscroll-behavior: contain;

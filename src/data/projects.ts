@@ -314,6 +314,13 @@ export const otherProjects = [
     repo: "https://github.com/harish2k01/tech-bytes-playground",
   },
   {
+    name: "Portfolio Website - v3",
+    description:
+      "This site, built with Astro and three.js. The rack is a live 3D view of the homelab that hosts it, and every merged change is versioned, built and rolled out by Argo CD.",
+    tags: ["Astro", "TypeScript", "three.js", "Helm", "Argo CD"],
+    repo: "https://github.com/harish2k01/portfolio-v3",
+  },
+  {
     name: "Portfolio Website - v2",
     description:
       "The second version of this portfolio, built with Astro and deployed to Kubernetes through Helm and Argo CD. Tagged releases publish multi-platform images to GHCR; daily article checks rebuild only when content changes and roll out the new image by digest.",

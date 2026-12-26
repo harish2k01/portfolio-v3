@@ -193,6 +193,7 @@ test("all existing portfolio projects and career milestones remain discoverable"
   for (const text of [
     "Portfolio Website - v1",
     "Portfolio Website - v2",
+    "Portfolio Website - v3",
     "NielsenIQ",
     "Workhall",
     "Vuram",
