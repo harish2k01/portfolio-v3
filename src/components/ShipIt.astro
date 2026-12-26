@@ -44,7 +44,7 @@ const steps = [
         <div class="argo" data-rise="grow">
           <Icon name="sync" size={30} /><b>Argo CD</b>
         </div>
-        <i class="wire" data-second></i>
+        <i class="wire" data-second><s></s><s></s><s></s></i>
         <ul>
           {
             boxes.map(([name, picture]) => (
@@ -95,15 +95,24 @@ const steps = [
     const track = $(`[data-${wire}]`);
     const dot = document.createElement("i");
     track.append(dot);
+    // To the first and last machine it goes along, up or down, and along again.
     const end = pods[row].closest("li")!.getBoundingClientRect(),
       line = track.getBoundingClientRect();
     const drop =
-      wire === "second" ? end.top + end.height / 2 - line.top - 1 : 0;
+      wire === "second"
+        ? end.top + end.height / 2 - line.top - line.height / 2
+        : 0;
+    const turn = line.width / 2 / (line.width + Math.abs(drop));
     await play(
       dot.animate(
         [
           { left: "0%", transform: "scale(.4)", offset: 0 },
-          { left: "55%", transform: "scale(1)", offset: 0.55 },
+          { left: "50%", transform: "scale(1)", offset: turn },
+          {
+            left: "50%",
+            transform: `translateY(${drop}px) scale(1)`,
+            offset: 1 - turn,
+          },
           { left: "100%", transform: `translateY(${drop}px) scale(.7)` },
         ],
         { duration: 900, easing: "cubic-bezier(.45,0,.3,1)", fill: "forwards" },
@@ -313,15 +322,39 @@ const steps = [
   }
   .wire :global(i) {
     position: absolute;
-    top: -7px;
+    top: calc(50% - 8px);
     width: 16px;
     height: 16px;
     margin-left: -8px;
     border-radius: 50%;
     background: var(--ink);
   }
+  /* One line leaves Argo CD and splits towards the middle of each machine. */
+  .wire[data-second] {
+    --edge: calc((100% - 20px) / 6 - 1px);
+    align-self: stretch;
+    height: auto;
+    background: none;
+  }
+  .wire s {
+    position: absolute;
+    inset: calc(50% - 1px) 0 auto;
+    border: 0 solid var(--line-strong);
+    border-top-width: 2px;
+  }
+  .wire s:first-child {
+    inset: var(--edge) 0 50% calc(50% - 1px);
+    border-left-width: 2px;
+    border-top-left-radius: 12px;
+  }
+  .wire s:last-of-type {
+    inset: 50% 0 var(--edge) calc(50% - 1px);
+    border-width: 0 0 2px 2px;
+    border-bottom-left-radius: 12px;
+  }
   ul {
     display: grid;
+    grid-auto-rows: 1fr;
     gap: 10px;
   }
   ul li {
