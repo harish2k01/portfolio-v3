@@ -14,21 +14,15 @@ const groups = [
     items: [
       ...stories("apps"),
       ...outside(taggedProjects),
-      ...outside(
-        otherProjects.filter((p) => p.category === "Self-hosted applications"),
-      ),
+      ...outside(otherProjects),
     ],
-  },
-  {
-    name: "Earlier work",
-    items: outside(otherProjects.filter((p) => p.category === "Earlier work")),
   },
 ];
 ---
 
 <Layout
   title="Projects — Harish Thangadurai"
-  description="Infrastructure, GitOps, observability, self-hosted applications, and earlier projects by Harish Thangadurai."
+  description="Infrastructure, GitOps, observability and self-hosted applications by Harish Thangadurai."
   card="projects"
   cardAlt="Projects by Harish Thangadurai"
 >
@@ -116,11 +110,13 @@ const groups = [
     grid-column: 1;
     max-width: 62ch;
   }
-  p {
+  a > span {
     color: var(--soft);
+    font-size: var(--small);
   }
   em {
     grid-area: 1 / 2;
+    font-size: var(--small);
     font-style: normal;
     text-decoration: underline;
     text-decoration-color: var(--line-strong);

@@ -54,7 +54,7 @@ export const machineNotes: Record<string, MachineNote> = {
     title: "Redmi Note 7",
     model: "my old phone",
     story:
-      "It runs the app I built to check on the cluster at a glance. If the ring is green, I can go back to bed.",
+      "It runs Iris, the app I built to check on the cluster at a glance. If the ring is green, I can go back to bed.",
   },
 };
 /** Parts of the rack that report nothing, so they are not in the live feed. */
@@ -68,7 +68,7 @@ export const noteFor = (name: string): MachineNote =>
   };
 export const roleFor = (role: string, name: string) =>
   name === "phone"
-    ? "Cluster status"
+    ? "Runs the Iris app"
     : name === "switch"
       ? "Network"
       : name === "truenas"
