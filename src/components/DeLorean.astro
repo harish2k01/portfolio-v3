@@ -9,7 +9,10 @@ import night from "../assets/stills/car-night.webp";
 
 <div class="corner" data-corner>
   <div class="where" id="where" hidden>
-    <p>Where to?</p>
+    <div class="head">
+      <p>Where to?</p>
+      <button type="button" data-turn>Stop turning</button>
+    </div>
     {
       versions.map((v) => (
         <a href={v.href} data-year={v.year}>
@@ -66,7 +69,7 @@ import night from "../assets/stills/car-night.webp";
 <script>
   import { again, fontsReady } from "../scripts/again";
   const corner = document.querySelector<HTMLElement>("[data-corner]")!;
-  const button = corner.querySelector("button")!;
+  const button = corner.querySelector<HTMLButtonElement>(":scope > button")!;
   const canvas = corner.querySelector("canvas")!;
   const menu = corner.querySelector<HTMLElement>(".where")!;
   const trip = document.querySelector<HTMLElement>(".trip")!;
@@ -79,6 +82,26 @@ import night from "../assets/stills/car-night.webp";
   /** When the car leaves, in seconds into the film. */
   const GONE = 3.7;
   let stop: (() => void) | null = null;
+
+  // Whoever wants it to stand still says so once, for every page and visit.
+  const turn = corner.querySelector<HTMLButtonElement>("[data-turn]")!;
+  let still = false;
+  try {
+    still = localStorage.getItem("car-still") === "yes";
+  } catch {} // Private windows may refuse: then it turns.
+  const sayTurn = () =>
+    (turn.textContent = still ? "Start turning" : "Stop turning");
+  sayTurn();
+  turn.addEventListener("click", () => {
+    still = !still;
+    try {
+      if (still) localStorage.setItem("car-still", "yes");
+      else localStorage.removeItem("car-still");
+    } catch {}
+    sayTurn();
+    car?.rest(still);
+    keepGoing();
+  });
 
   let seen = true;
   /** It rests in a hidden tab, during the film and while it is out of sight. */
@@ -106,6 +129,7 @@ import night from "../assets/stills/car-night.webp";
       const { cornerCar } = await again(() => import("../scripts/car/corner"));
       await fontsReady('700 40px "Geist Variable"');
       car = await cornerCar(canvas, reduced.matches, leftAt());
+      car.rest(still);
       corner.dataset.ready = "";
       const night = () =>
         car!.night(document.documentElement.dataset.theme === "night");
@@ -394,9 +418,41 @@ import night from "../assets/stills/car-night.webp";
     background: var(--raised);
     box-shadow: 0 14px 40px rgb(20 24 30 / 0.16);
   }
-  .where p {
-    padding: 6px 10px 8px;
+  .head {
+    display: flex;
+    gap: 12px;
+    align-items: center;
+    justify-content: space-between;
+    padding: 2px 4px 6px 10px;
+  }
+  .head p {
     font-weight: 600;
+  }
+  .head button {
+    min-height: 32px;
+    padding: 0 10px;
+    border: 1px solid var(--line-strong);
+    border-radius: 7px;
+    background: none;
+    color: inherit;
+    font-size: var(--small);
+  }
+  .head button:hover {
+    background: var(--paper);
+  }
+  /* It never turns here, so there is nothing to stop. */
+  .corner[data-ready="flat"] .head button {
+    display: none;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    .head button {
+      display: none;
+    }
+  }
+  @media (pointer: coarse) {
+    .head button {
+      min-height: 44px;
+    }
   }
   .where a {
     position: relative;
