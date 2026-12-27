@@ -194,16 +194,21 @@ func TestClosedAndFailing(t *testing.T) {
 }
 
 // A mail server that takes one message and hands back everything it was told.
-func mailServer(t *testing.T, refuse string) (string, *tls.Config, chan string) {
+// It starts with TLS, or with startTLS waits until it is asked to encrypt.
+func mailServer(t *testing.T, refuse string, startTLS bool) (string, *tls.Config, chan string) {
 	t.Helper()
 	https := httptest.NewUnstartedServer(http.NotFoundHandler())
 	https.StartTLS()
 	t.Cleanup(https.Close)
 	roots := x509.NewCertPool()
 	roots.AddCert(https.Certificate())
-	listener, err := tls.Listen("tcp", "127.0.0.1:0", &tls.Config{Certificates: https.TLS.Certificates})
+	keys := &tls.Config{Certificates: https.TLS.Certificates}
+	listener, err := net.Listen("tcp", "127.0.0.1:0")
 	if err != nil {
 		t.Fatal(err)
+	}
+	if !startTLS {
+		listener = tls.NewListener(listener, keys)
 	}
 	t.Cleanup(func() { listener.Close() })
 	said := make(chan string, 1)
@@ -213,7 +218,7 @@ func mailServer(t *testing.T, refuse string) (string, *tls.Config, chan string) 
 			return
 		}
 		defer conn.Close()
-		in, all, data := bufio.NewReader(conn), "", false
+		in, all, data, private := bufio.NewReader(conn), "", false, !startTLS
 		fmt.Fprint(conn, "220 test\r\n")
 		defer func() { said <- all }()
 		for {
@@ -229,6 +234,12 @@ func mailServer(t *testing.T, refuse string) (string, *tls.Config, chan string) 
 			case data:
 			case refuse != "" && word == refuse:
 				fmt.Fprint(conn, "535 no\r\n")
+			case word == "EHLO" && !private:
+				fmt.Fprint(conn, "250-test\r\n250 STARTTLS\r\n")
+			case word == "STARTTLS":
+				fmt.Fprint(conn, "220 go ahead\r\n")
+				conn = tls.Server(conn, keys)
+				in, private = bufio.NewReader(conn), true
 			case word == "EHLO":
 				fmt.Fprint(conn, "250-test\r\n250 AUTH PLAIN\r\n")
 			case word == "AUTH":
@@ -249,8 +260,9 @@ func mailServer(t *testing.T, refuse string) (string, *tls.Config, chan string) 
 
 func TestTheEmailItself(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "password")
-	addr, config, said := mailServer(t, "")
-	post := &postbox{addr: addr, from: "me@example.com", to: "inbox@example.net", passwordFile: file, tls: config}
+	addr, config, said := mailServer(t, "", false)
+	from := mail.Address{Name: "Portfolio", Address: "lab@example.org"}
+	post := &postbox{addr: addr, user: "me@example.com", from: from, to: "inbox@example.net", passwordFile: file, tls: config}
 	if post.ready() {
 		t.Fatal("ready without a password")
 	}
@@ -274,6 +286,9 @@ func TestTheEmailItself(t *testing.T) {
 	if want := base64.StdEncoding.EncodeToString([]byte("\x00me@example.com\x00abcdefghijklmnop")); !strings.Contains(all, "AUTH PLAIN "+want) {
 		t.Error("signed in with something else")
 	}
+	if !strings.Contains(all, "MAIL FROM:<lab@example.org>") {
+		t.Error("wrong sender")
+	}
 	if strings.Count(all, "RCPT TO:") != 1 || !strings.Contains(all, "RCPT TO:<inbox@example.net>") {
 		t.Error("wrong recipient")
 	}
@@ -290,6 +305,9 @@ func TestTheEmailItself(t *testing.T) {
 	if mailed.Header.Get("Bcc") != "" || mailed.Header.Get("Cc") != "" {
 		t.Error("a visitor added a header")
 	}
+	if shown, err := mailed.Header.AddressList("From"); err != nil || len(shown) != 1 || *shown[0] != from {
+		t.Error("from:", shown, err)
+	}
 	reply, err := mailed.Header.AddressList("Reply-To")
 	if err != nil || len(reply) != 1 || reply[0].Address != "ada@example.com" || reply[0].Name != name {
 		t.Error("reply-to:", reply, err)
@@ -305,18 +323,61 @@ func TestTheEmailItself(t *testing.T) {
 	}
 }
 
+func TestItEncryptsBeforeSigningIn(t *testing.T) {
+	file := filepath.Join(t.TempDir(), "password")
+	_ = os.WriteFile(file, []byte("abcd-efgh-ijkl-mnop"), 0o600)
+	hello := message{Name: "Ada", Email: "ada@example.com", Message: "Hi"}
+	send := func(refuse string) (string, error) {
+		addr, config, said := mailServer(t, refuse, true)
+		post := &postbox{addr: addr, startTLS: true, user: "me@example.com", from: mail.Address{Address: "lab@example.org"}, to: "inbox@example.net", passwordFile: file, tls: config}
+		err := post.send(hello, time.Now())
+		return <-said, err
+	}
+	all, err := send("")
+	if err != nil {
+		t.Fatal(err)
+	}
+	before, after, _ := strings.Cut(all, "STARTTLS\r\n")
+	want := base64.StdEncoding.EncodeToString([]byte("\x00me@example.com\x00abcd-efgh-ijkl-mnop"))
+	if strings.Contains(before, "AUTH") || !strings.Contains(after, "AUTH PLAIN "+want) || !strings.Contains(after, "DATA\r\n") {
+		t.Error("signed in or wrote too early:", all)
+	}
+	// A server that won't encrypt gets neither the password nor the message.
+	all, err = send("STARTTLS")
+	if err == nil || !strings.HasPrefix(err.Error(), "encrypt:") || strings.Contains(all, "AUTH") || strings.Contains(all, "MAIL") {
+		t.Error(err, all)
+	}
+}
+
+func TestTheSender(t *testing.T) {
+	for raw, want := range map[string]mail.Address{
+		"Portfolio <lab@example.org>": {Name: "Portfolio", Address: "lab@example.org"},
+		"Lab <lab@example.org>":       {Name: "Lab", Address: "lab@example.org"},
+		"lab@example.org":             {Name: "Portfolio", Address: "lab@example.org"},
+		"":                            {},
+	} {
+		if got, err := parseSender(raw); err != nil || got != want {
+			t.Errorf("%q: %v %v", raw, got, err)
+		}
+	}
+	if _, err := parseSender("Portfolio lab"); err == nil {
+		t.Error("took something that is not an address")
+	}
+}
+
 func TestAWrongPasswordOrServerIsAnError(t *testing.T) {
 	file := filepath.Join(t.TempDir(), "password")
 	_ = os.WriteFile(file, []byte("secretword"), 0o600)
-	addr, config, _ := mailServer(t, "AUTH")
-	post := &postbox{addr: addr, from: "me@example.com", to: "inbox@example.net", passwordFile: file, tls: config}
+	from := mail.Address{Address: "me@example.com"}
+	addr, config, _ := mailServer(t, "AUTH", false)
+	post := &postbox{addr: addr, user: "me@example.com", from: from, to: "inbox@example.net", passwordFile: file, tls: config}
 	err := post.send(message{Name: "Ada", Email: "ada@example.com", Message: "Hi"}, time.Now())
 	if err == nil || !strings.HasPrefix(err.Error(), "sign in:") || strings.Contains(err.Error(), "secretword") {
 		t.Error(err)
 	}
 	// Without trusting its certificate, nothing is sent at all.
-	addr, _, said := mailServer(t, "")
-	post = &postbox{addr: addr, from: "me@example.com", to: "inbox@example.net", passwordFile: file}
+	addr, _, said := mailServer(t, "", false)
+	post = &postbox{addr: addr, user: "me@example.com", from: from, to: "inbox@example.net", passwordFile: file}
 	if err := post.send(message{}, time.Now()); err == nil || !strings.HasPrefix(err.Error(), "connect:") {
 		t.Error(err)
 	}

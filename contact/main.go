@@ -14,6 +14,7 @@ import (
 	"net/http"
 	"os"
 	"os/signal"
+	"strings"
 	"syscall"
 	"time"
 )
@@ -32,9 +33,17 @@ func main() {
 		log.Error("no randomness", "error", err)
 		os.Exit(1)
 	}
+	from, err := parseSender(os.Getenv("CONTACT_FROM"))
+	if err != nil {
+		log.Error("CONTACT_FROM is not an address", "error", err)
+		os.Exit(1)
+	}
+	addr := env("SMTP_ADDR", "smtp.mail.me.com:587")
 	post := &postbox{
-		addr:         env("SMTP_ADDR", "smtp.gmail.com:465"),
-		from:         os.Getenv("CONTACT_FROM"),
+		addr:         addr,
+		startTLS:     !strings.HasSuffix(addr, ":465"),
+		user:         env("SMTP_USER", from.Address),
+		from:         from,
 		to:           os.Getenv("CONTACT_TO"),
 		passwordFile: env("CONTACT_PASSWORD_FILE", "/run/contact/password"),
 	}

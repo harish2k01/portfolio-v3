@@ -74,16 +74,17 @@ browser -> /api/contact on this site -> NGINX in the site's pod -> contact sende
 
 `contact/` is a small Go program without dependencies. It is built into the same image, but runs as its own deployment, so the public web server never holds the mail password. It writes to one address, set when it starts; nothing a visitor sends can change that. Messages are not stored or logged.
 
-- It sends as a mail account over TLS, and the visitor's address is only used as "Reply-To".
+- It sends as a mail account, and always encrypted: port 465 starts with TLS, any other port must switch to it (STARTTLS) before signing in. The visitor's address is only used as "Reply-To".
 - Against spam: a hidden trap field, a signed ticket with the time the form was opened, and no more than 5 messages an hour from one visitor and 20 from everyone. Only pages of this site can use it.
 - The form is hidden until the sender says it is ready. Without a password, or when the sender is down, the page shows the email address alone.
 
 | Setting                 | Purpose                                                          |
 | ----------------------- | ---------------------------------------------------------------- |
-| `CONTACT_FROM`          | Account it sends from, and signs in with                         |
+| `CONTACT_FROM`          | Sender: `Name <address>`, or an address alone                    |
 | `CONTACT_TO`            | Where messages arrive                                            |
 | `CONTACT_PASSWORD_FILE` | File with the password, read each time (`/run/contact/password`) |
-| `SMTP_ADDR`             | Mail server that starts with TLS (`smtp.gmail.com:465`)          |
+| `SMTP_ADDR`             | Mail server and port (`smtp.mail.me.com:587`)                    |
+| `SMTP_USER`             | Account it signs in with, when that is not the sender's address  |
 | `CONTACT_UPSTREAM`      | Where NGINX finds the sender (set in the image for the homelab)  |
 
 Its tests run with every image build, or with `go test ./...` in `contact/`. In development, `npm run dev` passes `/api/contact` on to `127.0.0.1:8082`.
