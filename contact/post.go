@@ -19,10 +19,27 @@ import (
 // postbox hands messages to a mail server over TLS.
 type postbox struct {
 	addr         string
-	from         string
+	startTLS     bool // Begins in the open and encrypts before signing in, as on port 587.
+	user         string
+	from         mail.Address
 	to           string
 	passwordFile string
 	tls          *tls.Config
+}
+
+// parseSender reads "Name <address>", or an address alone.
+func parseSender(raw string) (mail.Address, error) {
+	if raw == "" {
+		return mail.Address{}, nil
+	}
+	from, err := mail.ParseAddress(raw)
+	if err != nil {
+		return mail.Address{}, err
+	}
+	if from.Name == "" {
+		from.Name = "Portfolio"
+	}
+	return *from, nil
 }
 
 // The password is read each time, so a new one works without a restart.
@@ -36,7 +53,7 @@ func (p *postbox) password() string {
 }
 
 func (p *postbox) ready() bool {
-	return p.from != "" && p.to != "" && p.password() != ""
+	return p.from.Address != "" && p.to != "" && p.password() != ""
 }
 
 func (p *postbox) send(m message, at time.Time) error {
@@ -50,7 +67,13 @@ func (p *postbox) send(m message, at time.Time) error {
 	}
 	config.ServerName = host
 	config.MinVersion = tls.VersionTLS12
-	conn, err := tls.DialWithDialer(&net.Dialer{Timeout: 10 * time.Second}, "tcp", p.addr, config)
+	dialer := &net.Dialer{Timeout: 10 * time.Second}
+	var conn net.Conn
+	if p.startTLS {
+		conn, err = dialer.Dial("tcp", p.addr)
+	} else {
+		conn, err = tls.DialWithDialer(dialer, "tcp", p.addr, config)
+	}
 	if err != nil {
 		return fmt.Errorf("connect: %w", err)
 	}
@@ -62,10 +85,16 @@ func (p *postbox) send(m message, at time.Time) error {
 	if err != nil {
 		return fmt.Errorf("greet: %w", err)
 	}
-	if err := client.Auth(smtp.PlainAuth("", p.from, p.password(), host)); err != nil {
+	// Without encryption it stops here, before the password and the message.
+	if p.startTLS {
+		if err := client.StartTLS(config); err != nil {
+			return fmt.Errorf("encrypt: %w", err)
+		}
+	}
+	if err := client.Auth(smtp.PlainAuth("", p.user, p.password(), host)); err != nil {
 		return fmt.Errorf("sign in: %w", err)
 	}
-	if err := client.Mail(p.from); err != nil {
+	if err := client.Mail(p.from.Address); err != nil {
 		return fmt.Errorf("sender: %w", err)
 	}
 	if err := client.Rcpt(p.to); err != nil {
@@ -92,14 +121,14 @@ func (p *postbox) send(m message, at time.Time) error {
 func (p *postbox) compose(m message, at time.Time) []byte {
 	id := make([]byte, 16)
 	_, _ = rand.Read(id)
-	_, domain, _ := strings.Cut(p.from, "@")
+	_, domain, _ := strings.Cut(p.from.Address, "@")
 	var out bytes.Buffer
 	header := func(name, value string) {
 		// A long name in another script comes as several encoded words. One to a
 		// line keeps every line within what email allows.
 		fmt.Fprintf(&out, "%s: %s\r\n", name, strings.ReplaceAll(value, "?= =?", "?=\r\n =?"))
 	}
-	header("From", (&mail.Address{Name: "Portfolio", Address: p.from}).String())
+	header("From", p.from.String())
 	header("To", (&mail.Address{Address: p.to}).String())
 	header("Reply-To", (&mail.Address{Name: m.Name, Address: m.Email}).String())
 	header("Subject", mime.QEncoding.Encode("utf-8", "Message from "+m.Name))
