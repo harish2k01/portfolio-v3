@@ -282,14 +282,14 @@ const years =
     class="container section"
     aria-labelledby="contact-heading"
   >
-    <div class="section-head" data-rise>
-      <h2 id="contact-heading">Say hello</h2>
-      <p class="lead">
-        Questions about something here, a homelab to compare, or a problem worth
-        solving together: I’d like to hear about it.
-      </p>
-    </div>
     <div class="contact">
+      <div class="section-head" data-rise>
+        <h2 id="contact-heading">Say hello</h2>
+        <p class="lead">
+          Questions about something here, a homelab to compare, or a problem
+          worth solving together: I’d like to hear about it.
+        </p>
+      </div>
       <div class="write" data-rise><ContactForm /></div>
       <div class="address" data-rise>
         <p>Or write to me directly:</p>
@@ -760,34 +760,6 @@ const years =
     width: 100%;
     color: var(--soft);
   }
-  /* The form only appears once it can really send something. */
-  .contact:has(:global([data-contact]:not([hidden]))),
-  .contact:has(:global([data-thanks]:not([hidden]))) {
-    display: grid;
-    grid-template-columns: minmax(0, 1fr);
-    gap: 44px clamp(40px, 6vw, 96px);
-    align-items: start;
-  }
-  @media (min-width: 961px) {
-    .contact:has(:global([data-contact]:not([hidden]))),
-    .contact:has(:global([data-thanks]:not([hidden]))) {
-      grid-template-columns: minmax(0, 1.7fr) minmax(0, 1fr);
-    }
-  }
-  .contact:has(:global([data-contact]:not([hidden]))) .address,
-  .contact:has(:global([data-thanks]:not([hidden]))) .address {
-    gap: 14px 24px;
-  }
-  .contact:has(:global([data-contact]:not([hidden]))) .address p,
-  .contact:has(:global([data-thanks]:not([hidden]))) .address p {
-    display: block;
-  }
-  .contact:has(:global([data-contact]:not([hidden]))) .email,
-  .contact:has(:global([data-thanks]:not([hidden]))) .email {
-    font-size: clamp(1.25rem, 1.9vw, 1.6rem);
-    text-decoration-thickness: 1.5px;
-    text-underline-offset: 6px;
-  }
   .email {
     font-size: clamp(1.4rem, 3.6vw, 2.6rem);
     font-weight: 600;
@@ -799,6 +771,75 @@ const years =
   }
   .email:hover {
     text-decoration-color: currentColor;
+  }
+  /* The form only appears once it can really send something. */
+  @media (max-width: 960px) {
+    .contact:has(:global(:is([data-contact], [data-thanks]):not([hidden])))
+      .write {
+      margin-bottom: 44px;
+    }
+    .contact:has(:global(:is([data-contact], [data-thanks]):not([hidden])))
+      .address {
+      row-gap: 14px;
+    }
+    .contact:has(:global(:is([data-contact], [data-thanks]):not([hidden])))
+      .address
+      p {
+      display: block;
+    }
+    .contact:has(:global(:is([data-contact], [data-thanks]):not([hidden])))
+      .email {
+      font-size: 1.25rem;
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 6px;
+    }
+  }
+  /* The words on the left, the form on the right. The left side is laid out as
+     if the form were there, so nothing moves when it appears. */
+  @media (min-width: 961px) {
+    .contact {
+      display: grid;
+      grid-template:
+        "head form" auto
+        "address form" 1fr / minmax(22rem, 1fr) minmax(0, 1.5fr);
+      gap: 36px clamp(40px, 6vw, 96px);
+      align-items: start;
+      padding-top: clamp(28px, 3vw, 40px);
+      border-top: 1px solid var(--line);
+    }
+    .contact .section-head {
+      display: block;
+      grid-area: head;
+      margin: 0;
+      padding: 0;
+      border: 0;
+    }
+    .contact .lead {
+      max-width: 26rem;
+      margin-top: 16px;
+    }
+    .contact .write {
+      grid-area: form;
+      margin: 0;
+    }
+    .contact .address {
+      grid-area: address;
+      gap: 14px 20px;
+    }
+    .address p {
+      display: block;
+      visibility: hidden;
+    }
+    .contact:has(:global(:is([data-contact], [data-thanks]):not([hidden])))
+      .address
+      p {
+      visibility: visible;
+    }
+    .contact .email {
+      font-size: clamp(1.25rem, 1.9vw, 1.6rem);
+      text-decoration-thickness: 1.5px;
+      text-underline-offset: 6px;
+    }
   }
   @media (max-width: 900px) {
     .hero {
