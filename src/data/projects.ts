@@ -59,6 +59,10 @@ export const projects: Project[] = [
         lead: "Built to lose a machine.",
         text: "Longhorn keeps two copies of application data on different machines, CloudNativePG looks after most of the databases, and alerts reach me on Discord.",
       },
+      {
+        lead: "Written down.",
+        text: "The Olympus Handbook explains how it all fits together: networking, storage, secrets and every application, with steps for getting things back when something breaks.",
+      },
     ],
     takeaway:
       "This is where I connect the entire operational picture: configuration, delivery, storage, networking, and observability. It gives me a practical environment to explore reliability and recovery.",
