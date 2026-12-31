@@ -1,5 +1,5 @@
-// Where the DeLorean can go. v2 is the site that lived at harish2k01.xyz before
-// this one; its new address has to exist before this version goes live.
+// Where the DeLorean can go: the two sites that lived at harish2k01.xyz before
+// this one.
 import v1 from "../assets/v1.webp";
 import v2 from "../assets/v2.webp";
 
