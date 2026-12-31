@@ -8,20 +8,14 @@ For local builds and Docker commands, see [README.md](README.md). Release and im
 
 | Component            | Repository or configuration                          | Purpose                                                 |
 | -------------------- | ---------------------------------------------------- | ------------------------------------------------------- |
-| This website         | `harish2k01/portfolio-v3`                            | Serves `portfolio.k8s.harish2k01.xyz`, internal only    |
-| Public website       | `harish2k01/portfolio-next`                          | Serves `harish2k01.xyz` until this one is launched      |
+| This website         | `harish2k01/portfolio-v3`                            | Serves `harish2k01.xyz` and `www`                       |
+| Second website       | `harish2k01/portfolio-next`                          | Serves `v2.harish2k01.xyz` independently                |
 | First website        | `harish2k01/Portfolio`                               | Serves `v1.harish2k01.xyz` independently                |
 | Helm chart           | `harish2k01/homelab-ops`, `charts/portfolio-v3`      | Packages the Kubernetes application                     |
 | GitOps configuration | `harish2k01/homelab-ops`, `argocd-apps/portfolio-v3` | Stores the Argo CD application                          |
 | CI runner            | `portfolio-v3-runner` ARC scale set                  | Fetches the blog feed and scans the code in the cluster |
 
 The website runs as service `portfolio-v3` in namespace `portfolio`. NGINX listens on container port 8080; the service exposes port 80.
-
-## Going public
-
-1. Make the repository and its GHCR package public, then add the branch rules listed in [RELEASING.md](RELEASING.md#repository-configuration).
-2. In `homelab-ops`, remove `imagePullSecrets` and the sealed `ghcr-pull` Secret, move `portfolio-next` to `v2.harish2k01.xyz`, and add an `external` route for `harish2k01.xyz` to `charts/portfolio-v3`.
-3. Merge a pull request labeled `major` to release `v1.0.0`.
 
 ## Workflow configuration
 

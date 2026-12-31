@@ -2,7 +2,7 @@
 
 A personal portfolio for Harish Thangadurai, Site Reliability Engineer at NielsenIQ. Version three. Built with Astro, TypeScript and custom CSS: static pages, local fonts, and three.js for a live 3D model of the homelab.
 
-[First version](https://v1.harish2k01.xyz) · [Second version](https://github.com/harish2k01/portfolio-next)
+[Visit the portfolio](https://harish2k01.xyz) · [First version](https://v1.harish2k01.xyz) · [Second version](https://v2.harish2k01.xyz)
 
 ## Run locally
 
